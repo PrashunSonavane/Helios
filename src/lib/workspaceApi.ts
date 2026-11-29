@@ -5,11 +5,12 @@ import type {
   CalendarEventItem,
   ClassroomEmail,
   Course,
+  LinkedInEmail,
   SubmissionState,
 } from '../types/workspace';
 
 export class AuthExpiredError extends Error {
-  constructor(message = 'Your Google session expired. Please sign in again.') {
+  constructor(message = 'Your Google Workspace sync token expired. Click Reconnect Google Sync to refresh.') {
     super(message);
     this.name = 'AuthExpiredError';
   }
@@ -107,7 +108,6 @@ function parseClassroomDueDate(
     );
     return { iso: dt.toISOString(), hasTime: true };
   }
-  // No time specified: default to end of local day (23:59)
   const dt = new Date(dueDate.year, dueDate.month - 1, dueDate.day, 23, 59, 0);
   return { iso: dt.toISOString(), hasTime: false };
 }
@@ -212,7 +212,6 @@ export async function fetchClassroomData(
         });
       } catch (err) {
         if (err instanceof AuthExpiredError) throw err;
-        // Skip individual courses where coursework listing might be restricted
         return [];
       }
     })
@@ -230,9 +229,9 @@ export async function fetchClassroomData(
   return { courses, assignments };
 }
 
-// ---------- GMAIL (STRICTLY GOOGLE CLASSROOM EMAILS ONLY) ----------
+// ---------- DUAL-SOURCE GMAIL SYNC (STRICTLY CLASSROOM + LINKEDIN ONLY) ----------
 
-const CLASSROOM_EMAIL_QUERY = 'from:classroom.google.com';
+const DUAL_SOURCE_GMAIL_QUERY = '(from:classroom.google.com OR from:linkedin.com) newer_than:14d';
 
 interface GmailListResponse {
   messages?: Array<{ id: string; threadId: string }>;
@@ -292,49 +291,88 @@ function stripHtmlTags(html: string): string {
     .trim();
 }
 
-function extractBodyText(payload?: GmailMessageResponse['payload']): string {
-  if (!payload) return '';
-
-  const findPart = (part: GmailMessagePart, targetMime: string): string | null => {
-    if (part.mimeType === targetMime && part.body?.data) {
-      return decodeBase64Url(part.body.data);
-    }
-    if (Array.isArray(part.parts)) {
-      for (const child of part.parts) {
-        const found = findPart(child, targetMime);
-        if (found) return found;
-      }
-    }
-    return null;
-  };
-
-  const plain = findPart(payload, 'text/plain');
-  if (plain && plain.trim()) {
-    return plain.trim();
+function findPartByMime(part: GmailMessagePart, targetMime: string): string | null {
+  if (part.mimeType === targetMime && part.body?.data) {
+    return decodeBase64Url(part.body.data);
   }
-
-  const html = findPart(payload, 'text/html');
-  if (html && html.trim()) {
-    return stripHtmlTags(html);
+  if (Array.isArray(part.parts)) {
+    for (const child of part.parts) {
+      const found = findPartByMime(child, targetMime);
+      if (found) return found;
+    }
   }
-
-  return '';
+  return null;
 }
 
-export async function fetchClassroomEmails(
+function extractUrlsFromContent(plain: string, html: string): string[] {
+  const candidates: string[] = [];
+  const hrefRegex = /href=["'](https?:\/\/[^"'\s<>]+)["']/gi;
+  let match: RegExpExecArray | null;
+  while ((match = hrefRegex.exec(html)) !== null) {
+    candidates.push(match[1].replace(/&amp;/g, '&'));
+  }
+  const urlRegex = /https?:\/\/[^\s<>"')]+/gi;
+  while ((match = urlRegex.exec(plain)) !== null) {
+    candidates.push(match[0]);
+  }
+
+  const seen = new Set<string>();
+  const filtered: string[] = [];
+  for (const raw of candidates) {
+    // Skip unsubscribe, tracking pixels, image assets, and help/settings links
+    if (
+      /unsubscribe|email-settings|help\.linkedin|privacy|pixel|logo|icon|\.png|\.jpg|\.gif|\.svg/i.test(
+        raw
+      )
+    ) {
+      continue;
+    }
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') continue;
+      const clean = u.toString();
+      if (!seen.has(clean)) {
+        seen.add(clean);
+        filtered.push(clean);
+      }
+    } catch {
+      // Skip malformed URLs
+    }
+    if (filtered.length >= 8) break;
+  }
+  return filtered;
+}
+
+function extractBodyAndLinks(payload?: GmailMessageResponse['payload']): {
+  body: string;
+  links: string[];
+} {
+  if (!payload) return { body: '', links: [] };
+  const plain = findPartByMime(payload, 'text/plain') || '';
+  const html = findPartByMime(payload, 'text/html') || '';
+  const body = plain.trim() || (html.trim() ? stripHtmlTags(html) : '');
+  const links = extractUrlsFromContent(plain, html);
+  return { body, links };
+}
+
+export async function fetchDualSourceEmails(
   accessToken: string,
-  maxResults = 15
-): Promise<ClassroomEmail[]> {
-  // Strictly query ONLY emails sent from classroom.google.com — no other emails are ever requested
+  maxResults = 30
+): Promise<{ classroomEmails: ClassroomEmail[]; linkedinEmails: LinkedInEmail[] }> {
   const listRes = await googleFetch<GmailListResponse>(
     `https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(
-      CLASSROOM_EMAIL_QUERY
+      DUAL_SOURCE_GMAIL_QUERY
     )}&maxResults=${maxResults}`,
     accessToken
   );
 
   const refs = listRes.messages || [];
-  if (refs.length === 0) return [];
+  if (refs.length === 0) {
+    return { classroomEmails: [], linkedinEmails: [] };
+  }
+
+  const classroomEmails: ClassroomEmail[] = [];
+  const linkedinEmails: LinkedInEmail[] = [];
 
   const detailed = await Promise.all(
     refs.map(async (ref) => {
@@ -350,12 +388,17 @@ export async function fetchClassroomEmails(
           headers.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
 
         const from = getHeader('From');
-        // Double-check sender domain strictly: discard anything not from classroom.google.com
-        if (!/classroom\.google\.com/i.test(from)) {
+        const isClassroom = /classroom\.google\.com/i.test(from);
+        const isLinkedIn = !isClassroom && /@([a-z0-9-]+\.)?linkedin\.com/i.test(from);
+
+        // Strictly discard any email not from classroom.google.com or linkedin.com
+        if (!isClassroom && !isLinkedIn) {
           return null;
         }
 
-        const subject = getHeader('Subject') || 'Google Classroom Notification';
+        const subject =
+          getHeader('Subject') ||
+          (isClassroom ? 'Google Classroom Notification' : 'LinkedIn Alert');
         const rawDate = getHeader('Date');
         const parsedDate = rawDate
           ? new Date(rawDate)
@@ -363,24 +406,45 @@ export async function fetchClassroomEmails(
           ? new Date(Number(msg.internalDate))
           : new Date();
         const validDate = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+        const { body, links } = extractBodyAndLinks(msg.payload);
+        const finalBody = (body || msg.snippet || '').slice(0, 4000);
+        const dateDisplay = validDate.toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        });
 
-        const body = extractBodyText(msg.payload) || msg.snippet || '';
+        if (isClassroom) {
+          return {
+            kind: 'classroom' as const,
+            item: {
+              id: msg.id,
+              threadId: msg.threadId,
+              from,
+              subject,
+              dateIso: validDate.toISOString(),
+              dateDisplay,
+              snippet: msg.snippet || finalBody.slice(0, 160),
+              body: finalBody,
+            } satisfies ClassroomEmail,
+          };
+        }
 
         return {
-          id: msg.id,
-          threadId: msg.threadId,
-          from,
-          subject,
-          dateIso: validDate.toISOString(),
-          dateDisplay: validDate.toLocaleDateString(undefined, {
-            month: 'short',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-          }),
-          snippet: msg.snippet || body.slice(0, 160),
-          body: body.slice(0, 4000),
-        } satisfies ClassroomEmail;
+          kind: 'linkedin' as const,
+          item: {
+            id: msg.id,
+            threadId: msg.threadId,
+            from,
+            subject,
+            dateIso: validDate.toISOString(),
+            dateDisplay,
+            snippet: msg.snippet || finalBody.slice(0, 160),
+            body: finalBody,
+            links,
+          } satisfies LinkedInEmail,
+        };
       } catch (err) {
         if (err instanceof AuthExpiredError) throw err;
         return null;
@@ -388,7 +452,19 @@ export async function fetchClassroomEmails(
     })
   );
 
-  return detailed.filter((e): e is ClassroomEmail => e !== null);
+  for (const entry of detailed) {
+    if (!entry) continue;
+    if (entry.kind === 'classroom') {
+      classroomEmails.push(entry.item);
+    } else {
+      linkedinEmails.push(entry.item);
+    }
+  }
+
+  return {
+    classroomEmails: classroomEmails.slice(0, 15),
+    linkedinEmails: linkedinEmails.slice(0, 15),
+  };
 }
 
 // ---------- GOOGLE CALENDAR ----------
@@ -417,7 +493,7 @@ export async function fetchUpcomingCalendarEvents(
 ): Promise<CalendarEventItem[]> {
   const now = new Date();
   const timeMin = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-  const timeMax = new Date(now.getTime() + 45 * 24 * 60 * 60 * 1000).toISOString();
+  const timeMax = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000).toISOString();
 
   const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(
     timeMin
@@ -452,7 +528,6 @@ export async function createCalendarEvent(
   let end: { date?: string; dateTime?: string; timeZone?: string };
 
   if (draft.isAllDay) {
-    // Google Calendar all-day end date is exclusive (next day)
     const startObj = new Date(`${draft.startDate}T00:00:00`);
     const endObj = new Date(`${draft.endDate || draft.startDate}T00:00:00`);
     if (endObj <= startObj) {

@@ -5,9 +5,12 @@ import { fileURLToPath } from 'url';
 import {
   handleAnalyzeEmails,
   handleDailyBriefing,
-  handleDiscoverOpportunities,
+  handleExtractLinkedInEmails,
+  handleExtractQuickPaste,
+  handleGateDailyDrill,
   handleSummarizeAssignment,
 } from './api/_lib/aiHandlers.js';
+import { handlePublicOpportunityFeeds } from './api/_lib/publicFeeds.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,6 +30,14 @@ async function startServer() {
     void handleAnalyzeEmails(req, res);
   });
 
+  app.post('/api/ai/extract-linkedin', (req, res) => {
+    void handleExtractLinkedInEmails(req, res);
+  });
+
+  app.post('/api/ai/extract-quick-paste', (req, res) => {
+    void handleExtractQuickPaste(req, res);
+  });
+
   app.post('/api/ai/summarize-assignment', (req, res) => {
     void handleSummarizeAssignment(req, res);
   });
@@ -35,8 +46,16 @@ async function startServer() {
     void handleDailyBriefing(req, res);
   });
 
+  app.post('/api/ai/gate-daily-drill', (req, res) => {
+    void handleGateDailyDrill(req, res);
+  });
+
+  app.all('/api/opportunities/public-feeds', (req, res) => {
+    void handlePublicOpportunityFeeds(req, res);
+  });
+
   app.post('/api/ai/discover-opportunities', (req, res) => {
-    void handleDiscoverOpportunities(req, res);
+    void handlePublicOpportunityFeeds(req, res);
   });
 
   if (!IS_PROD) {

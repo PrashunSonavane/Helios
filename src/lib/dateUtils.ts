@@ -4,6 +4,7 @@ import type {
   ClassroomEmail,
   EmailAnalysis,
   Opportunity,
+  RegisteredEvent,
 } from '../types/workspace';
 
 export type DeadlineUrgency = 'overdue' | 'urgent' | 'soon' | 'upcoming' | 'none' | 'done';
@@ -254,3 +255,25 @@ export function buildDraftFromOpportunity(opp: Opportunity): CalendarDraft {
     reminderMinutes: 1440,
   };
 }
+
+export function buildDraftFromRegisteredEvent(ev: RegisteredEvent): CalendarDraft {
+  return {
+    sourceId: `registered:${ev.id}`,
+    sourceLabel: `Registered Countdown · ${ev.organizer}`,
+    title: ev.organizer ? `${ev.title} (${ev.organizer})` : ev.title,
+    startDate: ev.targetDateIso,
+    startTime: '09:00',
+    endDate: ev.targetDateIso,
+    endTime: '10:00',
+    isAllDay: true,
+    description: [
+      ev.organizer ? `Organizer: ${ev.organizer}` : '',
+      ev.notes ? `Notes: ${ev.notes}` : '',
+      ev.sourceUrl ? `Link: ${ev.sourceUrl}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    reminderMinutes: 1440,
+  };
+}
+

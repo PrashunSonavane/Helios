@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "CacheEntry": {
+      "title": "CacheEntry",
+      "description": "Server/AI response cache document with 6-hour cooldown stored natively in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cacheKey": {
+          "type": "string",
+          "enum": [
+            "daily_briefing",
+            "email_analyses",
+            "linkedin_extractions",
+            "public_opportunities",
+            "gate_daily_drill",
+            "assignment_summaries"
+          ],
+          "maxLength": 64
+        },
+        "fetchedAtMs": { "type": "number" },
+        "dateKey": { "type": "string", "maxLength": 20 },
+        "payload": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cacheKey", "fetchedAtMs", "payload", "updatedAt"]
+    },
+    "RegisteredEvent": {
+      "title": "RegisteredEvent",
+      "description": "Registered opportunity or custom countdown event pinned to the user's countdown strip.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "organizer": { "type": "string", "maxLength": 160 },
+        "targetDateIso": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "category": { "type": "string", "maxLength": 60 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "isCustom": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "id", "title", "organizer", "targetDateIso", "category", "isCustom", "createdAt", "updatedAt"]
+    },
+    "GateTopicProgress": {
+      "title": "GateTopicProgress",
+      "description": "GATE CS & DA syllabus topic status and spaced-repetition revision schedule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "string", "maxLength": 120, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": {
+          "type": "string",
+          "enum": ["todo", "studying", "pyqs_solved", "mastered"],
+          "maxLength": 32
+        },
+        "revisionStage": { "type": "number" },
+        "nextRevisionIso": { "type": "string", "maxLength": 20 },
+        "lastStudiedIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "topicId", "status", "revisionStage", "updatedAt"]
+    },
+    "GateMistakeEntry": {
+      "title": "GateMistakeEntry",
+      "description": "Personal GATE CS & DA Error Log / Mistake Notebook item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mistake": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "formulaOrFix": { "type": "string", "maxLength": 1200 },
+        "sourceTag": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "id", "subject", "topic", "mistake", "formulaOrFix", "sourceTag", "createdAt", "updatedAt"]
+    },
+    "CustomOpportunity": {
+      "title": "CustomOpportunity",
+      "description": "Quick-pasted LinkedIn post or manually extracted opportunity saved for the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "data": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "id", "data", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User's student profile for 1st-year B.Tech AI & DS prerequisite matching.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "year": { "type": "string", "maxLength": 80 },
+        "branch": { "type": "string", "maxLength": 120 },
+        "university": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "interests": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "year", "branch", "university", "city", "interests", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/cache/{cacheKey}": {
+      "schema": { "$ref": "#/entities/CacheEntry" },
+      "description": "Per-user 6-hour AI and feed cache entries."
+    },
+    "/users/{userId}/registeredEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/RegisteredEvent" },
+      "description": "Per-user registered hackathons, internships, and custom countdown events."
+    },
+    "/users/{userId}/gateTopics/{topicId}": {
+      "schema": { "$ref": "#/entities/GateTopicProgress" },
+      "description": "Per-user GATE CS & DA syllabus status and spaced-repetition dates."
+    },
+    "/users/{userId}/gateMistakes/{mistakeId}": {
+      "schema": { "$ref": "#/entities/GateMistakeEntry" },
+      "description": "Per-user GATE CS & DA Mistake Notebook entries."
+    },
+    "/users/{userId}/customOpportunities/{oppId}": {
+      "schema": { "$ref": "#/entities/CustomOpportunity" },
+      "description": "Per-user Quick-Paste LinkedIn extracted opportunities."
+    },
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Per-user student academic profile settings."
+    }
+  }
+}

@@ -10,7 +10,9 @@ import {
   BookOpen,
   Calendar,
   Compass,
+  GraduationCap,
   LayoutDashboard,
+  Link2,
   LogOut,
   Mail,
   Menu,
@@ -20,19 +22,55 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { clearAccessToken, getAccessToken, googleSignIn, initAuth, logout } from './lib/firebaseAuth';
+import {
+  clearAccessToken,
+  getAccessToken,
+  googleSignIn,
+  initAuth,
+  logout,
+} from './lib/firebaseAuth';
+import {
+  SIX_HOURS_MS,
+  deleteGateMistakeInFirestore,
+  loadCacheFromFirestoreOrLocal,
+  loadStudentProfileFromFirestore,
+  readLocalCache,
+  readLocalCustomOpportunities,
+  readLocalGateMistakes,
+  readLocalGateTopics,
+  readLocalRegisteredEvents,
+  removeRegisteredEventInFirestore,
+  sanitizeDocId,
+  saveCacheToLocalAndFirestore,
+  saveCustomOpportunityToFirestore,
+  saveGateMistakeToFirestore,
+  saveGateTopicToFirestore,
+  saveStudentProfileToFirestore,
+  syncCustomOpportunitiesFromFirestore,
+  syncGateMistakesFromFirestore,
+  syncGateTopicsFromFirestore,
+  syncRegisteredEventsFromFirestore,
+  upsertRegisteredEventInFirestore,
+  writeLocalCustomOpportunities,
+  writeLocalGateMistakes,
+  writeLocalGateTopics,
+  writeLocalRegisteredEvents,
+} from './lib/firestoreStore';
 import {
   AuthExpiredError,
   createCalendarEvent,
   deleteCalendarEvent,
   fetchClassroomData,
-  fetchClassroomEmails,
+  fetchDualSourceEmails,
   fetchUpcomingCalendarEvents,
 } from './lib/workspaceApi';
 import {
   analyzeClassroomEmails,
-  discoverOpportunities,
+  extractLinkedInOpportunities,
+  extractQuickPasteOpportunity,
   fetchDailyBriefing,
+  fetchGateDailyDrill,
+  fetchPublicOpportunities,
   summarizeAssignment,
 } from './lib/aiClient';
 import {
@@ -49,6 +87,14 @@ import {
   saveNotificationPrefs,
 } from './lib/notifications';
 import { isAssignmentDone } from './lib/dateUtils';
+import {
+  GATE_SYLLABUS,
+  addDaysIso,
+  advanceSpacedRepetition,
+  computeNextProgressForStatus,
+  getTodayIso,
+  getTopicsDueForRevision,
+} from './data/gateSyllabus';
 import type {
   AlertLogItem,
   Assignment,
@@ -59,11 +105,17 @@ import type {
   Course,
   DailyBriefing,
   EmailAnalysis,
+  GateDailyDrill,
+  GateMistakeEntry,
+  GateTopicProgress,
+  GateTopicStatus,
   GroundingSource,
+  LinkedInEmail,
   NavSection,
   NotificationPrefs,
   Opportunity,
   PendingCalendarMutation,
+  RegisteredEvent,
   StudentProfile,
 } from './types/workspace';
 import { SignInView } from './components/SignInView';
@@ -71,6 +123,7 @@ import { OverviewView } from './components/OverviewView';
 import { AssignmentsView } from './components/AssignmentsView';
 import { InboxDigestView } from './components/InboxDigestView';
 import { OpportunitiesView } from './components/OpportunitiesView';
+import { GatePrepView } from './components/GatePrepView';
 import { CalendarView } from './components/CalendarView';
 import { AlertsView } from './components/AlertsView';
 import { CalendarConfirmModal } from './components/CalendarConfirmModal';
@@ -83,6 +136,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof LayoutDashb
   { id: 'assignments', label: 'Assignments', icon: BookOpen },
   { id: 'inbox', label: 'Mail Digest', icon: Mail },
   { id: 'opportunities', label: 'Opportunities', icon: Compass },
+  { id: 'gate', label: 'GATE CS & DA', icon: GraduationCap },
   { id: 'calendar', label: 'Calendar', icon: Calendar },
   { id: 'alerts', label: 'Push Alerts', icon: Bell },
 ];
@@ -90,7 +144,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof LayoutDashb
 const THEME_STORAGE_KEY = 'kairo_theme_v1';
 const PROFILE_STORAGE_KEY = 'kairo_student_profile_v1';
 const TRACKED_OPPS_KEY = 'kairo_tracked_opps_v1';
-const CACHED_OPPS_KEY = 'kairo_cached_opps_v1';
+const WORKSPACE_SNAPSHOT_KEY = 'kairo_workspace_snapshot_v2';
 
 const DEFAULT_STUDENT_PROFILE: StudentProfile = {
   year: '1st Year B.Tech',
@@ -105,10 +159,43 @@ const DEFAULT_STUDENT_PROFILE: StudentProfile = {
   ],
 };
 
+interface WorkspaceSnapshot {
+  courses: Course[];
+  assignments: Assignment[];
+  emails: ClassroomEmail[];
+  linkedinEmails: LinkedInEmail[];
+  calendarEvents: CalendarEventItem[];
+  savedAtIso: string;
+}
+
+interface PublicOppsCacheData {
+  opportunities: Opportunity[];
+  groundingSources: GroundingSource[];
+  fetchedAtIso: string;
+}
+
 interface ToastMessage {
   id: string;
   title: string;
   body?: string;
+}
+
+function readWorkspaceSnapshot(): WorkspaceSnapshot | null {
+  try {
+    const raw = localStorage.getItem(WORKSPACE_SNAPSHOT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as WorkspaceSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+function writeWorkspaceSnapshot(snapshot: WorkspaceSnapshot): void {
+  try {
+    localStorage.setItem(WORKSPACE_SNAPSHOT_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export default function App() {
@@ -132,39 +219,68 @@ export default function App() {
     }
   }, [isDark]);
 
-  // Auth state
-  const [needsAuth, setNeedsAuth] = useState(true);
+  // Persistent Auth state (authLoading stays true until Firebase onAuthStateChanged finishes)
+  const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
+  const [workspaceTokenExpired, setWorkspaceTokenExpired] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [isReconnectingSync, setIsReconnectingSync] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  const userRef = useRef<User | null>(null);
+  userRef.current = user;
 
   // Navigation & mobile drawer
   const [activeNav, setActiveNav] = useState<NavSection>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Workspace data
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [assignments, setAssignments] = useState<Assignment[]>([]);
-  const [emails, setEmails] = useState<ClassroomEmail[]>([]);
-  const [calendarEvents, setCalendarEvents] = useState<CalendarEventItem[]>([]);
+  // Hydrate last workspace snapshot so cached data is visible immediately on reload
+  const initialSnapshot = useMemo(() => readWorkspaceSnapshot(), []);
+
+  // Workspace data (strictly isolated Classroom vs LinkedIn emails)
+  const [courses, setCourses] = useState<Course[]>(() => initialSnapshot?.courses || []);
+  const [assignments, setAssignments] = useState<Assignment[]>(
+    () => initialSnapshot?.assignments || []
+  );
+  const [emails, setEmails] = useState<ClassroomEmail[]>(() => initialSnapshot?.emails || []);
+  const [linkedinEmails, setLinkedinEmails] = useState<LinkedInEmail[]>(
+    () => initialSnapshot?.linkedinEmails || []
+  );
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEventItem[]>(
+    () => initialSnapshot?.calendarEvents || []
+  );
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(() =>
+    initialSnapshot?.savedAtIso ? new Date(initialSnapshot.savedAtIso) : null
+  );
 
-  // AI states
-  const [emailAnalyses, setEmailAnalyses] = useState<Record<string, EmailAnalysis>>({});
+  // AI states (hydrated from 6-hour localStorage cache immediately)
+  const [emailAnalyses, setEmailAnalyses] = useState<Record<string, EmailAnalysis>>(
+    () => readLocalCache<Record<string, EmailAnalysis>>('email_analyses', 0)?.data || {}
+  );
   const [isAnalyzingEmails, setIsAnalyzingEmails] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
 
-  const [assignmentSummaries, setAssignmentSummaries] = useState<Record<string, AssignmentSummary>>({});
+  const [linkedinOpportunities, setLinkedinOpportunities] = useState<Opportunity[]>(
+    () => readLocalCache<Opportunity[]>('linkedin_extractions', 0)?.data || []
+  );
+  const [isExtractingLinkedIn, setIsExtractingLinkedIn] = useState(false);
+  const [linkedinError, setLinkedinError] = useState<string | null>(null);
+
+  const [assignmentSummaries, setAssignmentSummaries] = useState<Record<string, AssignmentSummary>>(
+    () => readLocalCache<Record<string, AssignmentSummary>>('assignment_summaries', 0)?.data || {}
+  );
   const [summarizingIds, setSummarizingIds] = useState<Record<string, boolean>>({});
   const [summaryErrors, setSummaryErrors] = useState<Record<string, string>>({});
 
-  const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
+  const [briefing, setBriefing] = useState<DailyBriefing | null>(
+    () => readLocalCache<DailyBriefing>('daily_briefing', 0)?.data || null
+  );
   const [isLoadingBriefing, setIsLoadingBriefing] = useState(false);
   const [briefingError, setBriefingError] = useState<string | null>(null);
 
-  // Opportunities Radar state (Hackathons & Internships tailored to 1st-year B.Tech AI & DS, University of Mumbai)
+  // Opportunities Radar state (Zero-cost public feeds + LinkedIn + Quick-Paste)
   const [studentProfile, setStudentProfile] = useState<StudentProfile>(() => {
     try {
       const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
@@ -175,44 +291,26 @@ export default function App() {
     return DEFAULT_STUDENT_PROFILE;
   });
 
-  const [opportunities, setOpportunities] = useState<Opportunity[]>(() => {
-    try {
-      const raw = localStorage.getItem(CACHED_OPPS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.opportunities)) return parsed.opportunities;
-      }
-    } catch {
-      // Ignore storage error
-    }
-    return [];
-  });
+  const initialPublicOpps = useMemo(
+    () => readLocalCache<PublicOppsCacheData>('public_opportunities', 0)?.data || null,
+    []
+  );
 
-  const [groundingSources, setGroundingSources] = useState<GroundingSource[]>(() => {
-    try {
-      const raw = localStorage.getItem(CACHED_OPPS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.groundingSources)) return parsed.groundingSources;
-      }
-    } catch {
-      // Ignore storage error
-    }
-    return [];
-  });
-
-  const [oppsFetchedAtIso, setOppsFetchedAtIso] = useState<string | null>(() => {
-    try {
-      const raw = localStorage.getItem(CACHED_OPPS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return typeof parsed.fetchedAtIso === 'string' ? parsed.fetchedAtIso : null;
-      }
-    } catch {
-      // Ignore storage error
-    }
-    return null;
-  });
+  const [publicOpportunities, setPublicOpportunities] = useState<Opportunity[]>(
+    () => initialPublicOpps?.opportunities || []
+  );
+  const [groundingSources, setGroundingSources] = useState<GroundingSource[]>(
+    () => initialPublicOpps?.groundingSources || []
+  );
+  const [oppsFetchedAtIso, setOppsFetchedAtIso] = useState<string | null>(
+    () => initialPublicOpps?.fetchedAtIso || null
+  );
+  const [customOpportunities, setCustomOpportunities] = useState<Opportunity[]>(() =>
+    readLocalCustomOpportunities()
+  );
+  const [isLoadingOpportunities, setIsLoadingOpportunities] = useState(false);
+  const [isExtractingPaste, setIsExtractingPaste] = useState(false);
+  const [opportunitiesError, setOpportunitiesError] = useState<string | null>(null);
 
   const [trackedOppIds, setTrackedOppIds] = useState<Set<string>>(() => {
     try {
@@ -224,9 +322,23 @@ export default function App() {
     }
   });
 
-  const [isLoadingOpportunities, setIsLoadingOpportunities] = useState(false);
-  const [opportunitiesError, setOpportunitiesError] = useState<string | null>(null);
-  const hasAutoFetchedOppsRef = useRef(false);
+  // Registered Event Live Countdowns (persisted in localStorage + Firestore)
+  const [registeredEvents, setRegisteredEvents] = useState<RegisteredEvent[]>(() =>
+    readLocalRegisteredEvents()
+  );
+
+  // GATE CS & DA Prep Hub state (persisted in localStorage + Firestore)
+  const [gateTopicProgress, setGateTopicProgress] = useState<Record<string, GateTopicProgress>>(
+    () => readLocalGateTopics()
+  );
+  const [gateMistakes, setGateMistakes] = useState<GateMistakeEntry[]>(() =>
+    readLocalGateMistakes()
+  );
+  const [gateDailyDrill, setGateDailyDrill] = useState<GateDailyDrill | null>(
+    () => readLocalCache<GateDailyDrill>('gate_daily_drill', 0, getTodayIso())?.data || null
+  );
+  const [isLoadingGateDrill, setIsLoadingGateDrill] = useState(false);
+  const [gateDrillError, setGateDrillError] = useState<string | null>(null);
 
   // Calendar confirmation modal state
   const [pendingCalendarMutation, setPendingCalendarMutation] =
@@ -241,6 +353,11 @@ export default function App() {
   const [alertLog, setAlertLog] = useState<AlertLogItem[]>(() => loadAlertLog());
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Guards to avoid duplicate initial auto-fetches
+  const hydratedUidRef = useRef<string | null>(null);
+  const hasAutoLoadedPublicOppsRef = useRef(false);
+  const hasAutoLoadedGateDrillRef = useRef(false);
 
   const showToast = useCallback((title: string, body?: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -271,11 +388,28 @@ export default function App() {
     []
   );
 
-  const handleAuthExpired = useCallback((message?: string) => {
-    clearAccessToken();
-    setNeedsAuth(true);
-    setAuthError(message || 'Your Google Workspace session expired. Please sign in again.');
-  }, []);
+  // Combine Quick-Paste + LinkedIn Email Extractions + Zero-Cost Public Feeds (deduplicated)
+  const combinedOpportunities = useMemo(() => {
+    const merged: Opportunity[] = [];
+    const seenIds = new Set<string>();
+    const seenKeys = new Set<string>();
+
+    const addUnique = (items: Opportunity[]) => {
+      for (const item of items) {
+        if (!item?.id || !item?.title) continue;
+        const normKey = `${item.title.toLowerCase().trim()}::${(item.organizer || '').toLowerCase().trim()}`;
+        if (seenIds.has(item.id) || seenKeys.has(normKey)) continue;
+        seenIds.add(item.id);
+        seenKeys.add(normKey);
+        merged.push(item);
+      }
+    };
+
+    addUnique(customOpportunities);
+    addUnique(linkedinOpportunities);
+    addUnique(publicOpportunities);
+    return merged;
+  }, [customOpportunities, linkedinOpportunities, publicOpportunities]);
 
   // Derived set of synced source IDs (for "On Calendar" states)
   const syncedSourceIds = useMemo(() => {
@@ -288,39 +422,140 @@ export default function App() {
     return set;
   }, [calendarEvents]);
 
-  const runEmailAnalysis = useCallback(async (emailList: ClassroomEmail[]) => {
-    if (emailList.length === 0) return {};
-    setIsAnalyzingEmails(true);
-    setAnalysisError(null);
-    try {
-      const results = await analyzeClassroomEmails(emailList);
-      const map: Record<string, EmailAnalysis> = {};
-      for (const item of results) {
-        map[item.id] = item;
+  // Derived count of GATE topics due for spaced-repetition revision today
+  const dueGateRevisionsCount = useMemo(
+    () => getTopicsDueForRevision(gateTopicProgress).length,
+    [gateTopicProgress]
+  );
+
+  const handleWorkspaceTokenExpired = useCallback(
+    (message?: string) => {
+      clearAccessToken();
+      setWorkspaceTokenExpired(true);
+      showToast(
+        'Google Workspace sync paused',
+        message || 'Your 1-hour Google sync token expired. Click Reconnect Google Sync to refresh.'
+      );
+    },
+    [showToast]
+  );
+
+  // ---------- 6-HOUR COOLDOWN AI RUNNERS (ZERO PARALLEL BURSTS) ----------
+
+  const runEmailAnalysis = useCallback(
+    async (emailList: ClassroomEmail[], forceRefresh = false): Promise<Record<string, EmailAnalysis>> => {
+      if (emailList.length === 0) return {};
+      const uid = userRef.current?.uid;
+
+      if (!forceRefresh) {
+        const cached = await loadCacheFromFirestoreOrLocal<Record<string, EmailAnalysis>>(
+          uid,
+          'email_analyses',
+          SIX_HOURS_MS
+        );
+        if (cached?.data && Object.keys(cached.data).length > 0) {
+          setEmailAnalyses(cached.data);
+          return cached.data;
+        }
       }
-      setEmailAnalyses((prev) => ({ ...prev, ...map }));
-      return map;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to summarize Classroom emails.';
-      setAnalysisError(msg);
-      return {};
-    } finally {
-      setIsAnalyzingEmails(false);
-    }
-  }, []);
+
+      setIsAnalyzingEmails(true);
+      setAnalysisError(null);
+      try {
+        const results = await analyzeClassroomEmails(emailList);
+        const map: Record<string, EmailAnalysis> = {};
+        for (const item of results) {
+          map[item.id] = item;
+        }
+        setEmailAnalyses((prev) => {
+          const merged = { ...prev, ...map };
+          void saveCacheToLocalAndFirestore(uid, 'email_analyses', merged);
+          return merged;
+        });
+        return map;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to summarize Classroom emails.';
+        setAnalysisError(msg);
+        return {};
+      } finally {
+        setIsAnalyzingEmails(false);
+      }
+    },
+    []
+  );
+
+  const runLinkedInExtraction = useCallback(
+    async (linkedinList: LinkedInEmail[], forceRefresh = false): Promise<Opportunity[]> => {
+      if (linkedinList.length === 0) return [];
+      const uid = userRef.current?.uid;
+
+      if (!forceRefresh) {
+        const cached = await loadCacheFromFirestoreOrLocal<Opportunity[]>(
+          uid,
+          'linkedin_extractions',
+          SIX_HOURS_MS
+        );
+        if (cached?.data) {
+          setLinkedinOpportunities(cached.data);
+          return cached.data;
+        }
+      }
+
+      setIsExtractingLinkedIn(true);
+      setLinkedinError(null);
+      try {
+        const res = await extractLinkedInOpportunities(linkedinList);
+        setLinkedinOpportunities(res.opportunities);
+        void saveCacheToLocalAndFirestore(uid, 'linkedin_extractions', res.opportunities);
+        if (forceRefresh) {
+          showToast(
+            'LinkedIn alerts scanned, Boss',
+            res.opportunities.length > 0
+              ? `Extracted ${res.opportunities.length} opportunities (${res.filteredNoiseCount} noise filtered).`
+              : `No hackathons or internships found (${res.filteredNoiseCount} social emails filtered).`
+          );
+        }
+        return res.opportunities;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Could not extract opportunities from LinkedIn mail.';
+        setLinkedinError(msg);
+        return [];
+      } finally {
+        setIsExtractingLinkedIn(false);
+      }
+    },
+    [showToast]
+  );
 
   const runDailyBriefing = useCallback(
     async (
       assignmentList: Assignment[],
       emailList: ClassroomEmail[],
       analysesMap: Record<string, EmailAnalysis>,
-      eventList: CalendarEventItem[]
+      eventList: CalendarEventItem[],
+      forceRefresh = false
     ) => {
+      const uid = userRef.current?.uid;
+
+      if (!forceRefresh) {
+        const cached = await loadCacheFromFirestoreOrLocal<DailyBriefing>(
+          uid,
+          'daily_briefing',
+          SIX_HOURS_MS
+        );
+        if (cached?.data) {
+          setBriefing(cached.data);
+          return;
+        }
+      }
+
       setIsLoadingBriefing(true);
       setBriefingError(null);
       try {
         const result = await fetchDailyBriefing(assignmentList, emailList, analysesMap, eventList);
         setBriefing(result);
+        void saveCacheToLocalAndFirestore(uid, 'daily_briefing', result);
       } catch (err) {
         setBriefingError(
           err instanceof Error ? err.message : 'Could not refresh your daily focus briefing.'
@@ -332,92 +567,44 @@ export default function App() {
     []
   );
 
-  // Sync all Google Workspace data (Classroom + Classroom-only Gmail + Calendar)
-  const syncWorkspace = useCallback(
-    async (explicitToken?: string) => {
-      const accessToken = explicitToken || getAccessToken();
-      if (!accessToken) {
-        setNeedsAuth(true);
-        return;
-      }
+  // Zero-Cost Public Opportunities Radar (Devpost API + SimplifyJobs Open Feed + India portals — ZERO Gemini quota!)
+  const loadPublicOpportunities = useCallback(
+    async (
+      profileToUse: StudentProfile,
+      focusTrack = 'all',
+      forceRefresh = false,
+      notifyTopPick = false
+    ) => {
+      const uid = userRef.current?.uid;
 
-      setIsSyncing(true);
-      setSyncError(null);
-
-      try {
-        const [classroomRes, classroomEmailsRes, calEventsRes] = await Promise.all([
-          fetchClassroomData(accessToken),
-          fetchClassroomEmails(accessToken, 15),
-          fetchUpcomingCalendarEvents(accessToken),
-        ]);
-
-        setCourses(classroomRes.courses);
-        setAssignments(classroomRes.assignments);
-        setEmails(classroomEmailsRes);
-        setCalendarEvents(calEventsRes);
-        setLastSyncedAt(new Date());
-
-        // Automatically analyze fetched Google Classroom emails and generate briefing
-        const analysesMap = await runEmailAnalysis(classroomEmailsRes);
-        await runDailyBriefing(
-          classroomRes.assignments,
-          classroomEmailsRes,
-          analysesMap,
-          calEventsRes
+      if (!forceRefresh && focusTrack === 'all') {
+        const cached = await loadCacheFromFirestoreOrLocal<PublicOppsCacheData>(
+          uid,
+          'public_opportunities',
+          SIX_HOURS_MS
         );
-      } catch (err) {
-        if (err instanceof AuthExpiredError) {
-          handleAuthExpired(err.message);
-        } else {
-          setSyncError(
-            err instanceof Error
-              ? err.message
-              : 'Could not sync Google Workspace right now. Please try again.'
-          );
+        if (cached?.data && cached.data.opportunities.length > 0) {
+          setPublicOpportunities(cached.data.opportunities);
+          setGroundingSources(cached.data.groundingSources || []);
+          setOppsFetchedAtIso(cached.data.fetchedAtIso || null);
+          return;
         }
-      } finally {
-        setIsSyncing(false);
       }
-    },
-    [handleAuthExpired, runEmailAnalysis, runDailyBriefing]
-  );
 
-  // Auth listener
-  useEffect(() => {
-    const unsubscribe = initAuth(
-      (authedUser, token) => {
-        setUser(authedUser);
-        setNeedsAuth(false);
-        setAuthError(null);
-        void syncWorkspace(token);
-      },
-      () => {
-        setNeedsAuth(true);
-      }
-    );
-    return unsubscribe;
-  }, [syncWorkspace]);
-
-  // Fetch live hackathons & internships via Gemini Google Search grounding
-  const loadOpportunities = useCallback(
-    async (profileToUse: StudentProfile, focusTrack = 'all', notifyTopPick = false) => {
       setIsLoadingOpportunities(true);
       setOpportunitiesError(null);
       try {
-        const res = await discoverOpportunities(profileToUse, focusTrack);
-        setOpportunities(res.opportunities);
+        const res = await fetchPublicOpportunities(profileToUse, focusTrack);
+        setPublicOpportunities(res.opportunities);
         setGroundingSources(res.groundingSources);
         setOppsFetchedAtIso(res.fetchedAtIso);
-        try {
-          localStorage.setItem(CACHED_OPPS_KEY, JSON.stringify(res));
-        } catch {
-          // Ignore storage error
+        if (focusTrack === 'all') {
+          void saveCacheToLocalAndFirestore(uid, 'public_opportunities', res);
         }
 
-        // Notify user with prerequisites for the top upcoming opportunity when enabled
         if (notifyTopPick && notifPrefs.opportunityAlertsEnabled && res.opportunities.length > 0) {
           const topOpp = res.opportunities[0];
-          const alertKey = `opp-discover:${topOpp.id}:${new Date().toISOString().slice(0, 10)}`;
+          const alertKey = `opp-discover:${topOpp.id}:${getTodayIso()}`;
           if (!hasAlertFired(alertKey)) {
             markAlertFired(alertKey);
             const { title, body } = formatOpportunityNotification(topOpp, 'Upcoming Opportunity');
@@ -439,20 +626,230 @@ export default function App() {
     [notifPrefs.opportunityAlertsEnabled, notifPrefs.soundEnabled, recordAlert, showToast]
   );
 
-  // Auto-load live opportunities once after signing in if none cached or cache older than 12 hours
-  useEffect(() => {
-    if (needsAuth || hasAutoFetchedOppsRef.current) return;
-    const isStale =
-      !oppsFetchedAtIso || Date.now() - new Date(oppsFetchedAtIso).getTime() > 12 * 60 * 60 * 1000;
-    if (opportunities.length === 0 || isStale) {
-      hasAutoFetchedOppsRef.current = true;
-      void loadOpportunities(studentProfile, 'all', true);
-    }
-  }, [needsAuth, opportunities.length, oppsFetchedAtIso, studentProfile, loadOpportunities]);
+  // Sync Google Workspace (Classroom + Dual-Source Gmail + Calendar), then run SEQUENTIAL 6h-cached AI
+  const syncWorkspace = useCallback(
+    async (explicitToken?: string, forceAiRefresh = false) => {
+      const accessToken = explicitToken || getAccessToken();
+      if (!accessToken) {
+        setWorkspaceTokenExpired(true);
+        return;
+      }
 
-  // Background push notification deadline watcher (Classroom assignments + Tracked opportunities with prerequisites)
+      setIsSyncing(true);
+      setSyncError(null);
+      setWorkspaceTokenExpired(false);
+
+      try {
+        const [classroomRes, dualEmailsRes, calEventsRes] = await Promise.all([
+          fetchClassroomData(accessToken),
+          fetchDualSourceEmails(accessToken, 30),
+          fetchUpcomingCalendarEvents(accessToken),
+        ]);
+
+        const now = new Date();
+        setCourses(classroomRes.courses);
+        setAssignments(classroomRes.assignments);
+        setEmails(dualEmailsRes.classroomEmails);
+        setLinkedinEmails(dualEmailsRes.linkedinEmails);
+        setCalendarEvents(calEventsRes);
+        setLastSyncedAt(now);
+
+        writeWorkspaceSnapshot({
+          courses: classroomRes.courses,
+          assignments: classroomRes.assignments,
+          emails: dualEmailsRes.classroomEmails,
+          linkedinEmails: dualEmailsRes.linkedinEmails,
+          calendarEvents: calEventsRes,
+          savedAtIso: now.toISOString(),
+        });
+
+        // Strict sequential AI pipeline with 6-hour cooldown (NEVER parallel bursts!)
+        const analysesMap = await runEmailAnalysis(dualEmailsRes.classroomEmails, forceAiRefresh);
+        if (dualEmailsRes.linkedinEmails.length > 0) {
+          await runLinkedInExtraction(dualEmailsRes.linkedinEmails, forceAiRefresh);
+        }
+        await runDailyBriefing(
+          classroomRes.assignments,
+          dualEmailsRes.classroomEmails,
+          analysesMap,
+          calEventsRes,
+          forceAiRefresh
+        );
+      } catch (err) {
+        if (err instanceof AuthExpiredError) {
+          handleWorkspaceTokenExpired(err.message);
+        } else {
+          setSyncError(
+            err instanceof Error
+              ? err.message
+              : 'Could not sync Google Workspace right now. Please try again.'
+          );
+        }
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [handleWorkspaceTokenExpired, runDailyBriefing, runEmailAnalysis, runLinkedInExtraction]
+  );
+
+  // Hydrate all Firestore user collections & 6-hour caches upon login / persistent session restore
+  const hydrateUserFromFirestore = useCallback(async (uid: string) => {
+    if (hydratedUidRef.current === uid) return;
+    hydratedUidRef.current = uid;
+
+    const [
+      regEvents,
+      customOpps,
+      gateTopics,
+      mistakes,
+      remoteProfile,
+      cachedBriefing,
+      cachedEmailAnalyses,
+      cachedLinkedIn,
+      cachedPublicOpps,
+      cachedSummaries,
+      cachedGateDrill,
+    ] = await Promise.all([
+      syncRegisteredEventsFromFirestore(uid),
+      syncCustomOpportunitiesFromFirestore(uid),
+      syncGateTopicsFromFirestore(uid),
+      syncGateMistakesFromFirestore(uid),
+      loadStudentProfileFromFirestore(uid),
+      loadCacheFromFirestoreOrLocal<DailyBriefing>(uid, 'daily_briefing', SIX_HOURS_MS),
+      loadCacheFromFirestoreOrLocal<Record<string, EmailAnalysis>>(uid, 'email_analyses', SIX_HOURS_MS),
+      loadCacheFromFirestoreOrLocal<Opportunity[]>(uid, 'linkedin_extractions', SIX_HOURS_MS),
+      loadCacheFromFirestoreOrLocal<PublicOppsCacheData>(uid, 'public_opportunities', SIX_HOURS_MS),
+      loadCacheFromFirestoreOrLocal<Record<string, AssignmentSummary>>(
+        uid,
+        'assignment_summaries',
+        0
+      ),
+      loadCacheFromFirestoreOrLocal<GateDailyDrill>(uid, 'gate_daily_drill', 0, getTodayIso()),
+    ]);
+
+    setRegisteredEvents(regEvents);
+    setCustomOpportunities(customOpps);
+    setGateTopicProgress(gateTopics);
+    setGateMistakes(mistakes);
+    if (remoteProfile) {
+      setStudentProfile(remoteProfile);
+      try {
+        localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(remoteProfile));
+      } catch {
+        // Ignore storage error
+      }
+    }
+    if (cachedBriefing?.data) setBriefing(cachedBriefing.data);
+    if (cachedEmailAnalyses?.data) setEmailAnalyses(cachedEmailAnalyses.data);
+    if (cachedLinkedIn?.data) setLinkedinOpportunities(cachedLinkedIn.data);
+    if (cachedPublicOpps?.data) {
+      setPublicOpportunities(cachedPublicOpps.data.opportunities);
+      setGroundingSources(cachedPublicOpps.data.groundingSources || []);
+      setOppsFetchedAtIso(cachedPublicOpps.data.fetchedAtIso || null);
+    }
+    if (cachedSummaries?.data) setAssignmentSummaries(cachedSummaries.data);
+    if (cachedGateDrill?.data) setGateDailyDrill(cachedGateDrill.data);
+  }, []);
+
+  // Persistent Auth listener (waits for Firebase browserLocalPersistence before showing SignInView)
   useEffect(() => {
-    if (needsAuth) return;
+    const unsubscribe = initAuth(({ user: authedUser, accessToken, tokenExpired }) => {
+      setUser(authedUser);
+      setAuthLoading(false);
+
+      if (!authedUser) {
+        setWorkspaceTokenExpired(false);
+        hydratedUidRef.current = null;
+        return;
+      }
+
+      setAuthError(null);
+      setWorkspaceTokenExpired(tokenExpired);
+
+      void hydrateUserFromFirestore(authedUser.uid).then(() => {
+        if (accessToken) {
+          void syncWorkspace(accessToken, false);
+        }
+      });
+    });
+    return unsubscribe;
+  }, [hydrateUserFromFirestore, syncWorkspace]);
+
+  // Auto-load zero-cost public opportunities once after login if missing or older than 6 hours
+  useEffect(() => {
+    if (authLoading || !user || hasAutoLoadedPublicOppsRef.current) return;
+    const isStale =
+      !oppsFetchedAtIso || Date.now() - new Date(oppsFetchedAtIso).getTime() > SIX_HOURS_MS;
+    if (publicOpportunities.length === 0 || isStale) {
+      hasAutoLoadedPublicOppsRef.current = true;
+      void loadPublicOpportunities(studentProfile, 'all', false, true);
+    }
+  }, [
+    authLoading,
+    user,
+    publicOpportunities.length,
+    oppsFetchedAtIso,
+    studentProfile,
+    loadPublicOpportunities,
+  ]);
+
+  // GATE Daily 3-Question Warmup loader (cached daily per YYYY-MM-DD in localStorage + Firestore)
+  const handleLoadGateDailyDrill = useCallback(
+    async (forceRefresh = false) => {
+      const uid = userRef.current?.uid;
+      const todayKey = getTodayIso();
+
+      if (!forceRefresh) {
+        const cached = await loadCacheFromFirestoreOrLocal<GateDailyDrill>(
+          uid,
+          'gate_daily_drill',
+          0,
+          todayKey
+        );
+        if (cached?.data && cached.data.dateKey === todayKey) {
+          setGateDailyDrill(cached.data);
+          return;
+        }
+      }
+
+      setIsLoadingGateDrill(true);
+      setGateDrillError(null);
+      try {
+        const studyingTopics = GATE_SYLLABUS.filter((t) => {
+          const st = gateTopicProgress[t.id]?.status;
+          return st === 'studying' || st === 'pyqs_solved';
+        })
+          .map((t) => t.subject)
+          .slice(0, 4);
+
+        const drill = await fetchGateDailyDrill(todayKey, studyingTopics);
+        setGateDailyDrill(drill);
+        void saveCacheToLocalAndFirestore(uid, 'gate_daily_drill', drill, todayKey);
+      } catch (err) {
+        setGateDrillError(
+          err instanceof Error ? err.message : 'Could not load today’s GATE 3-question warmup.'
+        );
+      } finally {
+        setIsLoadingGateDrill(false);
+      }
+    },
+    [gateTopicProgress]
+  );
+
+  // Auto-load GATE Daily Warmup once when the user opens the GATE CS & DA tab
+  useEffect(() => {
+    if (activeNav !== 'gate' || !user || hasAutoLoadedGateDrillRef.current) return;
+    if (gateDailyDrill?.dateKey === getTodayIso()) {
+      hasAutoLoadedGateDrillRef.current = true;
+      return;
+    }
+    hasAutoLoadedGateDrillRef.current = true;
+    void handleLoadGateDailyDrill(false);
+  }, [activeNav, user, gateDailyDrill, handleLoadGateDailyDrill]);
+
+  // Background push notification deadline watcher (Classroom + Tracked Opportunities + GATE Revisions)
+  useEffect(() => {
+    if (authLoading || !user) return;
 
     const checkDeadlines = () => {
       const nowMs = Date.now();
@@ -482,10 +879,10 @@ export default function App() {
         }
       }
 
-      // 2. Tracked Hackathons & Internships Deadlines (always include prerequisites!)
-      if (notifPrefs.opportunityAlertsEnabled && opportunities.length > 0) {
-        const oppWindowsMinutes = [10080, 2880, 1440]; // 7 days, 2 days, 24 hours before registration closes
-        for (const opp of opportunities) {
+      // 2. Tracked Hackathons & Internships Deadlines
+      if (notifPrefs.opportunityAlertsEnabled && combinedOpportunities.length > 0) {
+        const oppWindowsMinutes = [10080, 2880, 1440];
+        for (const opp of combinedOpportunities) {
           if (!trackedOppIds.has(opp.id) || !opp.deadlineIso) continue;
           const dueMs = new Date(`${opp.deadlineIso}T23:59:00`).getTime();
           if (isNaN(dueMs)) continue;
@@ -515,14 +912,17 @@ export default function App() {
     const intervalId = window.setInterval(checkDeadlines, 60 * 1000);
     return () => window.clearInterval(intervalId);
   }, [
-    needsAuth,
+    authLoading,
+    user,
     assignments,
-    opportunities,
+    combinedOpportunities,
     trackedOppIds,
     notifPrefs,
     recordAlert,
     showToast,
   ]);
+
+  // ---------- AUTH HANDLERS ----------
 
   const handleLogin = async () => {
     setIsSigningIn(true);
@@ -530,31 +930,60 @@ export default function App() {
     try {
       const result = await googleSignIn();
       setUser(result.user);
-      setNeedsAuth(false);
-      await syncWorkspace(result.accessToken);
+      setWorkspaceTokenExpired(false);
+      await hydrateUserFromFirestore(result.user.uid);
+      await syncWorkspace(result.accessToken, false);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Google sign-in was cancelled or failed. Please retry.';
+        err instanceof Error
+          ? err.message
+          : 'Google sign-in was cancelled or failed. Please retry.';
       setAuthError(msg);
     } finally {
       setIsSigningIn(false);
     }
   };
 
+  const handleReconnectGoogleSync = async () => {
+    setIsReconnectingSync(true);
+    setSyncError(null);
+    try {
+      const result = await googleSignIn(user?.email);
+      setUser(result.user);
+      setWorkspaceTokenExpired(false);
+      showToast('Google Workspace reconnected, Boss', 'Syncing Classroom, Gmail & Calendar...');
+      await syncWorkspace(result.accessToken, false);
+    } catch (err) {
+      showToast(
+        'Could not reconnect Google Sync',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    } finally {
+      setIsReconnectingSync(false);
+    }
+  };
+
   const handleSignOut = async () => {
     await logout();
+    hydratedUidRef.current = null;
+    hasAutoLoadedPublicOppsRef.current = false;
+    hasAutoLoadedGateDrillRef.current = false;
     setUser(null);
-    setNeedsAuth(true);
+    setWorkspaceTokenExpired(false);
     setCourses([]);
     setAssignments([]);
     setEmails([]);
+    setLinkedinEmails([]);
     setCalendarEvents([]);
     setEmailAnalyses({});
     setBriefing(null);
     setLastSyncedAt(null);
   };
 
+  // ---------- ASSIGNMENT SUMMARY (CACHED) ----------
+
   const handleSummarizeAssignment = async (assignment: Assignment) => {
+    const uid = userRef.current?.uid;
     setSummarizingIds((prev) => ({ ...prev, [assignment.id]: true }));
     setSummaryErrors((prev) => {
       const copy = { ...prev };
@@ -563,7 +992,11 @@ export default function App() {
     });
     try {
       const summary = await summarizeAssignment(assignment);
-      setAssignmentSummaries((prev) => ({ ...prev, [assignment.id]: summary }));
+      setAssignmentSummaries((prev) => {
+        const next = { ...prev, [assignment.id]: summary };
+        void saveCacheToLocalAndFirestore(uid, 'assignment_summaries', next);
+        return next;
+      });
     } catch (err) {
       setSummaryErrors((prev) => ({
         ...prev,
@@ -574,12 +1007,172 @@ export default function App() {
     }
   };
 
-  // Confirmed Google Calendar mutations
+  // ---------- QUICK-PASTE LINKEDIN POST / URL ----------
+
+  const handleQuickPasteExtract = async (text: string, url: string): Promise<boolean> => {
+    const uid = userRef.current?.uid;
+    setIsExtractingPaste(true);
+    setOpportunitiesError(null);
+    try {
+      const extracted = await extractQuickPasteOpportunity(text, url);
+      const safeOpp: Opportunity = {
+        ...extracted,
+        id: sanitizeDocId(extracted.id || `paste-${Date.now()}`),
+        sourceType: 'quick_paste',
+      };
+      setCustomOpportunities((prev) => {
+        const next = [safeOpp, ...prev.filter((o) => o.id !== safeOpp.id)];
+        writeLocalCustomOpportunities(next);
+        return next;
+      });
+      void saveCustomOpportunityToFirestore(uid, safeOpp);
+      showToast('Opportunity added to Radar, Boss', safeOpp.title);
+      return true;
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Could not extract details from that LinkedIn post or URL.';
+      setOpportunitiesError(msg);
+      showToast('Extraction failed', msg);
+      return false;
+    } finally {
+      setIsExtractingPaste(false);
+    }
+  };
+
+  // ---------- REGISTERED EVENT LIVE COUNTDOWNS ----------
+
+  const handleToggleRegistered = (opp: Opportunity) => {
+    const uid = userRef.current?.uid;
+    const safeId = sanitizeDocId(opp.id);
+    const exists = registeredEvents.some((ev) => ev.id === opp.id || ev.id === safeId);
+
+    if (exists) {
+      const next = registeredEvents.filter((ev) => ev.id !== opp.id && ev.id !== safeId);
+      setRegisteredEvents(next);
+      writeLocalRegisteredEvents(next);
+      void removeRegisteredEventInFirestore(uid, opp.id);
+      void removeRegisteredEventInFirestore(uid, safeId);
+      showToast('Removed from Registered Countdowns', opp.title);
+      return;
+    }
+
+    const validIso = (val?: string | null) =>
+      val && /^\d{4}-\d{2}-\d{2}$/.test(val) ? val : null;
+
+    const targetDateIso =
+      validIso(opp.eventDateIso) || validIso(opp.deadlineIso) || addDaysIso(new Date(), 14);
+
+    const regEvent: RegisteredEvent = {
+      id: safeId,
+      title: opp.title,
+      organizer: opp.organizer,
+      targetDateIso,
+      category: opp.category,
+      sourceUrl: opp.sourceUrl,
+      notes: opp.eligibility ? `Eligibility: ${opp.eligibility}` : opp.summary,
+      isCustom: false,
+    };
+
+    const next = [...registeredEvents, regEvent];
+    setRegisteredEvents(next);
+    writeLocalRegisteredEvents(next);
+    void upsertRegisteredEventInFirestore(uid, regEvent);
+    showToast('Pinned to Registered Countdowns, Boss', `${opp.title} (${targetDateIso})`);
+  };
+
+  const handleAddCustomRegisteredEvent = (ev: Omit<RegisteredEvent, 'id' | 'isCustom'>) => {
+    const uid = userRef.current?.uid;
+    const newEvent: RegisteredEvent = {
+      ...ev,
+      id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      isCustom: true,
+    };
+    const next = [...registeredEvents, newEvent];
+    setRegisteredEvents(next);
+    writeLocalRegisteredEvents(next);
+    void upsertRegisteredEventInFirestore(uid, newEvent);
+    showToast('Custom countdown pinned, Boss', `${newEvent.title} · ${newEvent.targetDateIso}`);
+  };
+
+  const handleRemoveRegisteredEvent = (eventId: string) => {
+    const uid = userRef.current?.uid;
+    const target = registeredEvents.find((e) => e.id === eventId);
+    const next = registeredEvents.filter((e) => e.id !== eventId);
+    setRegisteredEvents(next);
+    writeLocalRegisteredEvents(next);
+    void removeRegisteredEventInFirestore(uid, eventId);
+    if (target) {
+      showToast('Countdown removed', target.title);
+    }
+  };
+
+  // ---------- GATE CS & DA HANDLERS ----------
+
+  const handleUpdateGateTopicStatus = (topicId: string, status: GateTopicStatus) => {
+    const uid = userRef.current?.uid;
+    const current = gateTopicProgress[topicId];
+    const updated = computeNextProgressForStatus(topicId, status, current);
+    setGateTopicProgress((prev) => {
+      const next = { ...prev, [topicId]: updated };
+      writeLocalGateTopics(next);
+      return next;
+    });
+    void saveGateTopicToFirestore(uid, updated);
+  };
+
+  const handleMarkGateTopicRevised = (topicId: string) => {
+    const uid = userRef.current?.uid;
+    const current = gateTopicProgress[topicId];
+    if (!current) return;
+    const advanced = advanceSpacedRepetition(current);
+    setGateTopicProgress((prev) => {
+      const next = { ...prev, [topicId]: advanced };
+      writeLocalGateTopics(next);
+      return next;
+    });
+    void saveGateTopicToFirestore(uid, advanced);
+    const topicDef = GATE_SYLLABUS.find((t) => t.id === topicId);
+    const label = topicDef?.subject || 'GATE Topic';
+    const body = `Next spaced-repetition check scheduled for ${advanced.nextRevisionIso}.`;
+    recordAlert(`GATE Revised: ${label}`, body, 'gate');
+    showToast(`Revision logged, Boss — ${label}`, body);
+  };
+
+  const handleAddGateMistake = (entry: Omit<GateMistakeEntry, 'id' | 'createdAtIso'>) => {
+    const uid = userRef.current?.uid;
+    const newMistake: GateMistakeEntry = {
+      ...entry,
+      id: `mistake_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAtIso: new Date().toISOString(),
+    };
+    setGateMistakes((prev) => {
+      const next = [newMistake, ...prev];
+      writeLocalGateMistakes(next);
+      return next;
+    });
+    void saveGateMistakeToFirestore(uid, newMistake);
+    showToast('Saved to GATE Error Log, Boss', `${newMistake.subject} · ${newMistake.topic}`);
+  };
+
+  const handleDeleteGateMistake = (id: string) => {
+    const uid = userRef.current?.uid;
+    setGateMistakes((prev) => {
+      const next = prev.filter((m) => m.id !== id);
+      writeLocalGateMistakes(next);
+      return next;
+    });
+    void deleteGateMistakeInFirestore(uid, id);
+  };
+
+  // ---------- CONFIRMED GOOGLE CALENDAR MUTATIONS ----------
+
   const handleConfirmCreateEvent = async (draft: CalendarDraft) => {
     const accessToken = getAccessToken();
     if (!accessToken) {
       setPendingCalendarMutation(null);
-      handleAuthExpired();
+      handleWorkspaceTokenExpired('Reconnect Google Sync first to save events to Google Calendar.');
       return;
     }
 
@@ -596,7 +1189,7 @@ export default function App() {
     } catch (err) {
       if (err instanceof AuthExpiredError) {
         setPendingCalendarMutation(null);
-        handleAuthExpired(err.message);
+        handleWorkspaceTokenExpired(err.message);
       } else {
         showToast(
           'Could not add calendar event',
@@ -612,7 +1205,7 @@ export default function App() {
     const accessToken = getAccessToken();
     if (!accessToken) {
       setPendingCalendarMutation(null);
-      handleAuthExpired();
+      handleWorkspaceTokenExpired('Reconnect Google Sync first to remove events from Calendar.');
       return;
     }
 
@@ -625,7 +1218,7 @@ export default function App() {
     } catch (err) {
       if (err instanceof AuthExpiredError) {
         setPendingCalendarMutation(null);
-        handleAuthExpired(err.message);
+        handleWorkspaceTokenExpired(err.message);
       } else {
         showToast(
           'Could not delete event',
@@ -636,6 +1229,8 @@ export default function App() {
       setIsMutatingCalendar(false);
     }
   };
+
+  // ---------- ALERTS, PROFILE & FOCUS HANDLERS ----------
 
   const handleRequestPushPermission = async () => {
     const result = await requestNotificationPermission();
@@ -672,14 +1267,19 @@ export default function App() {
       setNotifPermission(perm);
     }
     const { title, body } = formatOpportunityNotification(opp, 'Opportunity Alert');
-    fireBrowserNotification(title, body, `opp-manual-${opp.id}-${Date.now()}`, notifPrefs.soundEnabled);
+    fireBrowserNotification(
+      title,
+      body,
+      `opp-manual-${opp.id}-${Date.now()}`,
+      notifPrefs.soundEnabled
+    );
     recordAlert(title, body, 'opportunity');
     showToast(title, body);
   };
 
   const handleSendTestOpportunityAlert = async () => {
-    if (opportunities.length > 0) {
-      await handleSendOpportunityAlert(opportunities[0]);
+    if (combinedOpportunities.length > 0) {
+      await handleSendOpportunityAlert(combinedOpportunities[0]);
       return;
     }
     if (notifPermission === 'default') {
@@ -695,13 +1295,15 @@ export default function App() {
   };
 
   const handleUpdateStudentProfile = (next: StudentProfile) => {
+    const uid = userRef.current?.uid;
     setStudentProfile(next);
     try {
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));
     } catch {
       // Ignore storage error
     }
-    void loadOpportunities(next, 'all', false);
+    void saveStudentProfileToFirestore(uid, next);
+    void loadPublicOpportunities(next, 'all', true, false);
   };
 
   const handleToggleTrackOpportunity = (opp: Opportunity) => {
@@ -738,7 +1340,27 @@ export default function App() {
     [notifPrefs.soundEnabled, recordAlert, showToast]
   );
 
-  if (needsAuth) {
+  // ---------- LOADING GATE (PREVENTS SIGN-IN FLASH ON RELOAD) ----------
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-[#060B14] kairo-hud-backdrop text-slate-900 dark:text-slate-100 px-6">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <KairoCoreEmblem size="lg" active />
+          <div className="space-y-1">
+            <h1 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Kairo
+            </h1>
+            <p className="text-xs font-mono text-slate-500 dark:text-sky-300/75">
+              Restoring your command deck session, Boss...
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <SignInView
         onSignIn={handleLogin}
@@ -751,7 +1373,9 @@ export default function App() {
   }
 
   const pendingCount = assignments.filter((a) => !isAssignmentDone(a)).length;
-  const detectedDatesCount = emails.filter((e) => Boolean(emailAnalyses[e.id]?.hasEvent)).length;
+  const detectedDatesCount =
+    emails.filter((e) => Boolean(emailAnalyses[e.id]?.hasEvent)).length +
+    linkedinOpportunities.length;
   const activeTitle = NAV_ITEMS.find((n) => n.id === activeNav)?.label || 'Overview';
 
   return (
@@ -775,7 +1399,9 @@ export default function App() {
                 : item.id === 'inbox'
                 ? detectedDatesCount
                 : item.id === 'opportunities'
-                ? opportunities.length
+                ? combinedOpportunities.length
+                : item.id === 'gate'
+                ? dueGateRevisionsCount
                 : item.id === 'calendar'
                 ? calendarEvents.length
                 : null;
@@ -796,7 +1422,13 @@ export default function App() {
                   <span>{item.label}</span>
                 </span>
                 {count !== null && count > 0 && (
-                  <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-sky-300/70">
+                  <span
+                    className={`text-xs font-mono tabular-nums ${
+                      item.id === 'gate'
+                        ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                        : 'text-slate-500 dark:text-sky-300/70'
+                    }`}
+                  >
                     {count}
                   </span>
                 )}
@@ -808,7 +1440,7 @@ export default function App() {
         {/* Account Footer */}
         <div className="p-4 border-t border-slate-200 dark:border-sky-400/15 space-y-3">
           <div className="flex items-center gap-3 min-w-0">
-            {user?.photoURL ? (
+            {user.photoURL ? (
               <img
                 src={user.photoURL}
                 alt={user.displayName || 'Boss avatar'}
@@ -822,10 +1454,10 @@ export default function App() {
             )}
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                Boss · {user?.displayName?.split(' ')[0] || 'Commander'}
+                Boss · {user.displayName?.split(' ')[0] || 'Commander'}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {user?.email || ''}
+                {user.email || ''}
               </p>
             </div>
           </div>
@@ -897,14 +1529,21 @@ export default function App() {
                         setActiveNav(item.id);
                         setMobileMenuOpen(false);
                       }}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                         active
-                          ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                          ? 'bg-sky-50 dark:bg-sky-400/15 text-sky-700 dark:text-sky-300'
                           : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span>{item.label}</span>
+                      <span className="flex items-center gap-3">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.id === 'gate' && dueGateRevisionsCount > 0 && (
+                        <span className="text-xs font-mono tabular-nums text-amber-600 dark:text-amber-400 font-semibold">
+                          {dueGateRevisionsCount}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -970,20 +1609,56 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void syncWorkspace()}
-              disabled={isSyncing}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>{isSyncing ? 'Syncing...' : 'Sync Workspace'}</span>
-            </button>
+            {workspaceTokenExpired ? (
+              <button
+                type="button"
+                onClick={() => void handleReconnectGoogleSync()}
+                disabled={isReconnectingSync}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>{isReconnectingSync ? 'Reconnecting...' : 'Reconnect Google Sync'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void syncWorkspace(undefined, false)}
+                disabled={isSyncing}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                <span>{isSyncing ? 'Syncing...' : 'Sync Workspace'}</span>
+              </button>
+            )}
           </div>
         </header>
 
         {/* Main Viewport */}
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8">
+          {/* Non-blocking Google Workspace OAuth reconnect strip (never logs user out of Kairo!) */}
+          {workspaceTokenExpired && (
+            <div className="mb-6 p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-amber-800 dark:text-amber-200">
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  You’re still signed in, Boss — Google Classroom / Gmail token expired.
+                </p>
+                <p className="text-xs opacity-90 mt-0.5">
+                  Your GATE Hub, Registered Countdowns, Opportunities Radar, and cached Classroom
+                  data remain live. Reconnect when you want fresh Classroom/Gmail/Calendar data.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleReconnectGoogleSync()}
+                disabled={isReconnectingSync}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>{isReconnectingSync ? 'Reconnecting...' : 'Reconnect Google Sync'}</span>
+              </button>
+            </div>
+          )}
+
           {syncError && (
             <div
               role="alert"
@@ -992,7 +1667,7 @@ export default function App() {
               <span>{syncError}</span>
               <button
                 type="button"
-                onClick={() => void syncWorkspace()}
+                onClick={() => void syncWorkspace(undefined, false)}
                 className="text-xs font-semibold underline self-start sm:self-auto whitespace-nowrap"
               >
                 Retry Sync
@@ -1006,7 +1681,9 @@ export default function App() {
               emails={emails}
               emailAnalyses={emailAnalyses}
               calendarEvents={calendarEvents}
-              opportunities={opportunities}
+              opportunities={combinedOpportunities}
+              registeredEvents={registeredEvents}
+              gateTopicProgress={gateTopicProgress}
               trackedOpportunityIds={trackedOppIds}
               syncedSourceIds={syncedSourceIds}
               briefing={briefing}
@@ -1015,12 +1692,15 @@ export default function App() {
               isLoadingWorkspace={isSyncing && assignments.length === 0}
               soundEnabled={notifPrefs.soundEnabled}
               onRefreshBriefing={() =>
-                void runDailyBriefing(assignments, emails, emailAnalyses, calendarEvents)
+                void runDailyBriefing(assignments, emails, emailAnalyses, calendarEvents, true)
               }
               onNavigate={setActiveNav}
               onRequestCalendarCreate={(draft) =>
                 setPendingCalendarMutation({ mode: 'create', draft })
               }
+              onAddCustomRegisteredEvent={handleAddCustomRegisteredEvent}
+              onRemoveRegisteredEvent={handleRemoveRegisteredEvent}
+              onMarkGateTopicRevised={handleMarkGateTopicRevised}
               onSprintComplete={handleSprintComplete}
             />
           )}
@@ -1039,44 +1719,72 @@ export default function App() {
               onRequestCalendarCreate={(draft) =>
                 setPendingCalendarMutation({ mode: 'create', draft })
               }
-              onRefresh={() => void syncWorkspace()}
+              onRefresh={() => void syncWorkspace(undefined, false)}
             />
           )}
 
           {activeNav === 'inbox' && (
             <InboxDigestView
               emails={emails}
+              linkedinEmails={linkedinEmails}
+              linkedinOpportunities={linkedinOpportunities}
               analyses={emailAnalyses}
               syncedSourceIds={syncedSourceIds}
-              isLoadingEmails={isSyncing && emails.length === 0}
+              isLoadingEmails={isSyncing && emails.length === 0 && linkedinEmails.length === 0}
               isAnalyzingEmails={isAnalyzingEmails}
+              isExtractingLinkedIn={isExtractingLinkedIn}
               analysisError={analysisError}
-              onAnalyzeEmails={() => void runEmailAnalysis(emails)}
+              linkedinError={linkedinError}
+              onAnalyzeEmails={() => void runEmailAnalysis(emails, true)}
+              onExtractLinkedIn={() => void runLinkedInExtraction(linkedinEmails, true)}
               onRequestCalendarCreate={(draft) =>
                 setPendingCalendarMutation({ mode: 'create', draft })
               }
-              onRefresh={() => void syncWorkspace()}
+              onRefresh={() => void syncWorkspace(undefined, false)}
             />
           )}
 
           {activeNav === 'opportunities' && (
             <OpportunitiesView
               profile={studentProfile}
-              opportunities={opportunities}
+              opportunities={combinedOpportunities}
               groundingSources={groundingSources}
+              registeredEvents={registeredEvents}
               trackedIds={trackedOppIds}
               syncedSourceIds={syncedSourceIds}
               isLoading={isLoadingOpportunities}
+              isExtractingPaste={isExtractingPaste}
               error={opportunitiesError}
               lastFetchedIso={oppsFetchedAtIso}
               soundEnabled={notifPrefs.soundEnabled}
               onUpdateProfile={handleUpdateStudentProfile}
-              onRefreshOpportunities={(track) => void loadOpportunities(studentProfile, track, false)}
+              onRefreshOpportunities={(track) =>
+                void loadPublicOpportunities(studentProfile, track || 'all', true, false)
+              }
+              onQuickPasteExtract={handleQuickPasteExtract}
               onToggleTrack={handleToggleTrackOpportunity}
+              onToggleRegistered={handleToggleRegistered}
+              onAddCustomRegisteredEvent={handleAddCustomRegisteredEvent}
+              onRemoveRegisteredEvent={handleRemoveRegisteredEvent}
               onSendOpportunityAlert={(opp) => void handleSendOpportunityAlert(opp)}
               onRequestCalendarCreate={(draft) =>
                 setPendingCalendarMutation({ mode: 'create', draft })
               }
+            />
+          )}
+
+          {activeNav === 'gate' && (
+            <GatePrepView
+              topicProgress={gateTopicProgress}
+              mistakes={gateMistakes}
+              dailyDrill={gateDailyDrill}
+              isLoadingDrill={isLoadingGateDrill}
+              drillError={gateDrillError}
+              onUpdateTopicStatus={handleUpdateGateTopicStatus}
+              onMarkTopicRevised={handleMarkGateTopicRevised}
+              onLoadDailyDrill={(force) => void handleLoadGateDailyDrill(Boolean(force))}
+              onAddMistake={handleAddGateMistake}
+              onDeleteMistake={handleDeleteGateMistake}
             />
           )}
 
@@ -1100,7 +1808,7 @@ export default function App() {
               permission={notifPermission}
               prefs={notifPrefs}
               assignments={assignments}
-              trackedOpportunities={opportunities.filter((o) => trackedOppIds.has(o.id))}
+              trackedOpportunities={combinedOpportunities.filter((o) => trackedOppIds.has(o.id))}
               alertLog={alertLog}
               onRequestPermission={() => void handleRequestPushPermission()}
               onUpdatePrefs={handleUpdateNotifPrefs}
@@ -1140,21 +1848,24 @@ export default function App() {
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900 dark:text-white">{toast.title}</p>
               {toast.body && (
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{toast.body}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                  {toast.body}
+                </p>
               )}
             </div>
             <button
               type="button"
               onClick={() => setToast(null)}
               aria-label="Dismiss notification"
-              className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Offline Connectivity Indicator */}
+
+      {/* Offline Status Banner */}
       <OfflineIndicator />
     </div>
   );

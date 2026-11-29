@@ -5,7 +5,9 @@ import type {
   ClassroomEmail,
   DailyBriefing,
   EmailAnalysis,
+  GateDailyDrill,
   GroundingSource,
+  LinkedInEmail,
   Opportunity,
   StudentProfile,
 } from '../types/workspace';
@@ -25,7 +27,7 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 
 export async function analyzeClassroomEmails(emails: ClassroomEmail[]): Promise<EmailAnalysis[]> {
   if (emails.length === 0) return [];
-  // Enforce client-side guard in addition to Gmail query and server-side guard
+  // Strict Classroom-only guard
   const classroomOnly = emails.filter((e) => /classroom\.google\.com/i.test(e.from));
   if (classroomOnly.length === 0) return [];
 
@@ -43,6 +45,47 @@ export async function analyzeClassroomEmails(emails: ClassroomEmail[]): Promise<
     currentIso: new Date().toISOString(),
   });
   return res.analyses || [];
+}
+
+export async function extractLinkedInOpportunities(
+  emails: LinkedInEmail[]
+): Promise<{ opportunities: Opportunity[]; filteredNoiseCount: number }> {
+  if (emails.length === 0) return { opportunities: [], filteredNoiseCount: 0 };
+  const linkedinOnly = emails.filter((e) => /linkedin\.com/i.test(e.from));
+  if (linkedinOnly.length === 0) return { opportunities: [], filteredNoiseCount: 0 };
+
+  const res = await postJson<{ opportunities: Opportunity[]; filteredNoiseCount: number }>(
+    '/api/ai/extract-linkedin',
+    {
+      emails: linkedinOnly.map((e) => ({
+        id: e.id,
+        from: e.from,
+        subject: e.subject,
+        date: e.dateIso,
+        snippet: e.snippet,
+        body: e.body,
+        links: e.links,
+      })),
+      currentIso: new Date().toISOString(),
+    }
+  );
+
+  return {
+    opportunities: res.opportunities || [],
+    filteredNoiseCount: res.filteredNoiseCount || 0,
+  };
+}
+
+export async function extractQuickPasteOpportunity(
+  text: string,
+  url: string
+): Promise<Opportunity> {
+  const res = await postJson<{ opportunity: Opportunity }>('/api/ai/extract-quick-paste', {
+    text,
+    url,
+    currentIso: new Date().toISOString(),
+  });
+  return res.opportunity;
 }
 
 export async function summarizeAssignment(assignment: Assignment): Promise<AssignmentSummary> {
@@ -65,7 +108,7 @@ export async function fetchDailyBriefing(
 ): Promise<DailyBriefing> {
   const pendingAssignments = assignments
     .filter((a) => a.submissionState !== 'TURNED_IN' && a.submissionState !== 'RETURNED')
-    .slice(0, 12)
+    .slice(0, 10)
     .map((a) => ({
       title: a.title,
       courseName: a.courseName,
@@ -73,7 +116,7 @@ export async function fetchDailyBriefing(
       status: a.submissionState,
     }));
 
-  const emailSummaries = emails.slice(0, 8).map((e) => {
+  const emailSummaries = emails.slice(0, 6).map((e) => {
     const a = analyses[e.id];
     return {
       subject: e.subject,
@@ -83,7 +126,7 @@ export async function fetchDailyBriefing(
     };
   });
 
-  const upcomingEvents = calendarEvents.slice(0, 10).map((ev) => ({
+  const upcomingEvents = calendarEvents.slice(0, 8).map((ev) => ({
     summary: ev.summary,
     start: ev.startIso,
   }));
@@ -97,7 +140,7 @@ export async function fetchDailyBriefing(
   return res.briefing;
 }
 
-export async function discoverOpportunities(
+export async function fetchPublicOpportunities(
   studentProfile: StudentProfile,
   focusTrack = 'all'
 ): Promise<{
@@ -109,9 +152,20 @@ export async function discoverOpportunities(
     opportunities: Opportunity[];
     groundingSources: GroundingSource[];
     fetchedAtIso: string;
-  }>('/api/ai/discover-opportunities', {
+  }>('/api/opportunities/public-feeds', {
     studentProfile,
     focusTrack,
     currentIso: new Date().toISOString(),
   });
+}
+
+export async function fetchGateDailyDrill(
+  dateKey: string,
+  focusTopics: string[] = []
+): Promise<GateDailyDrill> {
+  const res = await postJson<{ drill: GateDailyDrill }>('/api/ai/gate-daily-drill', {
+    dateKey,
+    focusTopics,
+  });
+  return res.drill;
 }

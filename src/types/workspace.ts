@@ -3,6 +3,7 @@ export type NavSection =
   | 'assignments'
   | 'inbox'
   | 'opportunities'
+  | 'gate'
   | 'calendar'
   | 'alerts';
 
@@ -11,6 +12,8 @@ export type OpportunityCategory =
   | 'business_hackathon'
   | 'ai_ds_challenge'
   | 'internship';
+
+export type OpportunitySourceType = 'public_feed' | 'linkedin_email' | 'quick_paste';
 
 export interface StudentProfile {
   year: string;
@@ -33,15 +36,32 @@ export interface Opportunity {
   title: string;
   organizer: string;
   category: OpportunityCategory;
+  roleOrTrack?: string;
   tier: string;
   locationMode: string;
   deadlineIso: string | null;
   deadlineDisplay: string;
+  eventDateIso?: string | null;
+  eventDateDisplay?: string;
   eligibility: string;
   summary: string;
   prerequisites: OpportunityPrerequisites;
   sourceUrl?: string;
   sourceName?: string;
+  sourceType?: OpportunitySourceType;
+  relevanceScore?: number;
+  relevanceTags?: string[];
+}
+
+export interface RegisteredEvent {
+  id: string;
+  title: string;
+  organizer: string;
+  targetDateIso: string; // YYYY-MM-DD
+  category: string;
+  sourceUrl?: string;
+  notes?: string;
+  isCustom: boolean;
 }
 
 export interface GroundingSource {
@@ -101,6 +121,18 @@ export interface ClassroomEmail {
   body: string;
 }
 
+export interface LinkedInEmail {
+  id: string;
+  threadId: string;
+  from: string;
+  subject: string;
+  dateIso: string;
+  dateDisplay: string;
+  snippet: string;
+  body: string;
+  links: string[];
+}
+
 export interface EmailAnalysis {
   id: string;
   courseName?: string;
@@ -157,7 +189,7 @@ export interface AlertLogItem {
   title: string;
   body: string;
   timestampIso: string;
-  kind: 'deadline' | 'opportunity' | 'test' | 'calendar' | 'focus';
+  kind: 'deadline' | 'opportunity' | 'test' | 'calendar' | 'focus' | 'gate';
 }
 
 export interface CalendarDraft {
@@ -182,3 +214,56 @@ export type PendingCalendarMutation =
       mode: 'delete';
       event: CalendarEventItem;
     };
+
+// ---------- GATE CS & DA PREP HUB ----------
+
+export type GateTrack = 'shared' | 'cs' | 'da';
+
+export type GateTopicStatus = 'todo' | 'studying' | 'pyqs_solved' | 'mastered';
+
+export interface GateTopicDef {
+  id: string;
+  subject: string;
+  title: string;
+  track: GateTrack;
+  weightageTag: string;
+  subtopics: string;
+}
+
+export interface GateTopicProgress {
+  topicId: string;
+  status: GateTopicStatus;
+  revisionStage: number; // 0 = none, 1 = +3d, 2 = +7d, 3 = +21d
+  nextRevisionIso?: string; // YYYY-MM-DD
+  lastStudiedIso?: string;
+}
+
+export interface GateMistakeEntry {
+  id: string;
+  subject: string;
+  topic: string;
+  mistake: string;
+  formulaOrFix: string;
+  sourceTag: string;
+  createdAtIso: string;
+}
+
+export interface GateDrillQuestion {
+  id: string;
+  section: string;
+  subject: string;
+  topic: string;
+  questionType: 'MCQ' | 'MSQ' | 'NAT';
+  marks: number;
+  prompt: string;
+  options: Array<{ label: string; text: string }>;
+  correctAnswer: string;
+  explanation: string;
+  keyFormula: string;
+}
+
+export interface GateDailyDrill {
+  dateKey: string;
+  dailyNote: string;
+  questions: GateDrillQuestion[];
+}

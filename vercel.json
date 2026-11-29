@@ -5,6 +5,9 @@
   "functions": {
     "api/ai/*.ts": {
       "maxDuration": 60
+    },
+    "api/opportunities/*.ts": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

@@ -7,13 +7,16 @@ import {
   CalendarCheck2,
   CalendarPlus,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
   ExternalLink,
   Globe,
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Sparkles,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type {
@@ -21,26 +24,34 @@ import type {
   GroundingSource,
   Opportunity,
   OpportunityCategory,
+  RegisteredEvent,
   StudentProfile,
 } from '../types/workspace';
 import { buildDraftFromOpportunity } from '../lib/dateUtils';
 import { playSoftChime } from '../lib/notifications';
+import { RegisteredCountdownsStrip } from './RegisteredCountdownsStrip';
 
-type CategoryFilter = 'all' | OpportunityCategory | 'tracked';
+type CategoryFilter = 'all' | OpportunityCategory | 'linkedin_email' | 'tracked';
 
 interface OpportunitiesViewProps {
   profile: StudentProfile;
   opportunities: Opportunity[];
   groundingSources: GroundingSource[];
+  registeredEvents: RegisteredEvent[];
   trackedIds: Set<string>;
   syncedSourceIds: Set<string>;
   isLoading: boolean;
+  isExtractingPaste: boolean;
   error: string | null;
   lastFetchedIso: string | null;
   soundEnabled: boolean;
   onUpdateProfile: (next: StudentProfile) => void;
   onRefreshOpportunities: (focusTrack?: string) => void;
+  onQuickPasteExtract: (text: string, url: string) => Promise<boolean>;
   onToggleTrack: (opp: Opportunity) => void;
+  onToggleRegistered: (opp: Opportunity) => void;
+  onAddCustomRegisteredEvent: (ev: Omit<RegisteredEvent, 'id' | 'isCustom'>) => void;
+  onRemoveRegisteredEvent: (eventId: string) => void;
   onSendOpportunityAlert: (opp: Opportunity) => void;
   onRequestCalendarCreate: (draft: CalendarDraft) => void;
 }
@@ -67,15 +78,21 @@ export function OpportunitiesView({
   profile,
   opportunities,
   groundingSources,
+  registeredEvents,
   trackedIds,
   syncedSourceIds,
   isLoading,
+  isExtractingPaste,
   error,
   lastFetchedIso,
   soundEnabled,
   onUpdateProfile,
   onRefreshOpportunities,
+  onQuickPasteExtract,
   onToggleTrack,
+  onToggleRegistered,
+  onAddCustomRegisteredEvent,
+  onRemoveRegisteredEvent,
   onSendOpportunityAlert,
   onRequestCalendarCreate,
 }: OpportunitiesViewProps) {
@@ -86,6 +103,17 @@ export function OpportunitiesView({
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileDraft, setProfileDraft] = useState<StudentProfile>(profile);
   const [skillChecks, setSkillChecks] = useState<Record<string, boolean>>(loadSkillChecks);
+
+  // Quick-Paste LinkedIn Post / URL Drawer state
+  const [showQuickPaste, setShowQuickPaste] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+  const [pasteUrl, setPasteUrl] = useState('');
+  const [pasteError, setPasteError] = useState<string | null>(null);
+
+  const registeredIdSet = useMemo(
+    () => new Set(registeredEvents.map((e) => e.id)),
+    [registeredEvents]
+  );
 
   const toggleSkillCheck = (oppId: string, skillIndex: number) => {
     const key = `${oppId}:${skillIndex}`;
@@ -111,11 +139,15 @@ export function OpportunitiesView({
       business_hackathon: 0,
       ai_ds_challenge: 0,
       internship: 0,
+      linkedin_email: 0,
       tracked: 0,
     };
     for (const opp of opportunities) {
       if (opp.category in c) {
         c[opp.category]++;
+      }
+      if (opp.sourceType === 'linkedin_email' || opp.sourceType === 'quick_paste') {
+        c.linkedin_email++;
       }
       if (trackedIds.has(opp.id)) {
         c.tracked++;
@@ -128,7 +160,19 @@ export function OpportunitiesView({
     const q = searchQuery.trim().toLowerCase();
     return opportunities.filter((opp) => {
       if (categoryFilter === 'tracked' && !trackedIds.has(opp.id)) return false;
-      if (categoryFilter !== 'all' && categoryFilter !== 'tracked' && opp.category !== categoryFilter) {
+      if (
+        categoryFilter === 'linkedin_email' &&
+        opp.sourceType !== 'linkedin_email' &&
+        opp.sourceType !== 'quick_paste'
+      ) {
+        return false;
+      }
+      if (
+        categoryFilter !== 'all' &&
+        categoryFilter !== 'tracked' &&
+        categoryFilter !== 'linkedin_email' &&
+        opp.category !== categoryFilter
+      ) {
         return false;
       }
       if (beginnerOnly && opp.prerequisites.firstYearReadiness !== 'Beginner Friendly') {
@@ -139,8 +183,10 @@ export function OpportunitiesView({
           opp.title,
           opp.organizer,
           opp.tier,
+          opp.roleOrTrack || '',
           opp.summary,
           opp.eligibility,
+          ...(opp.relevanceTags || []),
           ...opp.prerequisites.mustHaveSkills,
           ...opp.prerequisites.goodToKnow,
         ]
@@ -158,19 +204,35 @@ export function OpportunitiesView({
     setEditingProfile(false);
   };
 
+  const handleQuickPasteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasteError(null);
+    if (!pasteText.trim() && !pasteUrl.trim()) {
+      setPasteError('Paste a LinkedIn post snippet or registration URL first.');
+      return;
+    }
+    const ok = await onQuickPasteExtract(pasteText.trim(), pasteUrl.trim());
+    if (ok) {
+      setPasteText('');
+      setPasteUrl('');
+      setShowQuickPaste(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white text-balance">
-            Hackathons & Internships Radar
+            Live Opportunities Radar
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Tailored for {profile.year} · {profile.branch} · {profile.university}
+            Zero-cost public feeds + LinkedIn Mail extractions · Ranked for {profile.year}{' '}
+            {profile.branch}
             {lastFetchedIso && (
               <span className="font-mono tabular-nums text-xs text-slate-400 dark:text-slate-500 ml-2">
-                · Updated{' '}
+                · Cached{' '}
                 {new Date(lastFetchedIso).toLocaleTimeString(undefined, {
                   hour: 'numeric',
                   minute: '2-digit',
@@ -180,7 +242,20 @@ export function OpportunitiesView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setShowQuickPaste((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+              showQuickPaste
+                ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                : 'border-slate-200 dark:border-sky-400/25 bg-white dark:bg-[#0B1221] text-slate-700 dark:text-sky-200 hover:border-sky-500'
+            }`}
+          >
+            <ClipboardPaste className="w-3.5 h-3.5" />
+            <span>Quick-Paste LinkedIn Post / URL</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -197,17 +272,114 @@ export function OpportunitiesView({
             type="button"
             onClick={() =>
               onRefreshOpportunities(
-                categoryFilter === 'all' || categoryFilter === 'tracked' ? 'all' : categoryFilter
+                categoryFilter === 'all' ||
+                  categoryFilter === 'tracked' ||
+                  categoryFilter === 'linkedin_email'
+                  ? 'all'
+                  : categoryFilter
               )
             }
             disabled={isLoading}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>{isLoading ? 'Searching Live Web...' : 'Refresh Market Feed'}</span>
+            <span>{isLoading ? 'Refreshing Feeds...' : 'Force Refresh'}</span>
           </button>
         </div>
       </div>
+
+      {/* Pinned Registered Event Live Countdowns Strip */}
+      <RegisteredCountdownsStrip
+        events={registeredEvents}
+        syncedSourceIds={syncedSourceIds}
+        onAddCustomEvent={onAddCustomRegisteredEvent}
+        onRemoveEvent={onRemoveRegisteredEvent}
+        onSyncToCalendar={onRequestCalendarCreate}
+      />
+
+      {/* Quick-Paste LinkedIn Post / URL Extraction Drawer */}
+      <AnimatePresence initial={false}>
+        {showQuickPaste && (
+          <motion.form
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            onSubmit={handleQuickPasteSubmit}
+            className="hud-panel rounded-xl border border-sky-400/35 bg-white dark:bg-[#0B1221] p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-sky-500" />
+                  <span>Quick-Paste LinkedIn Post or Hackathon URL</span>
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Copy any LinkedIn hackathon/internship post or registration link while browsing —
+                  Kairo extracts deadlines, prerequisites, and the direct link into your radar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickPaste(false)}
+                className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  Registration / LinkedIn Post URL (optional if pasting text)
+                </label>
+                <input
+                  type="url"
+                  value={pasteUrl}
+                  onChange={(e) => setPasteUrl(e.target.value)}
+                  placeholder="https://www.linkedin.com/posts/... or https://unstop.com/..."
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  LinkedIn Post Text / Opportunity Details
+                </label>
+                <textarea
+                  rows={4}
+                  value={pasteText}
+                  onChange={(e) => setPasteText(e.target.value)}
+                  placeholder="Paste the full LinkedIn post about a hackathon, IIT summer research internship, or competition..."
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            {pasteError && <p className="text-xs text-rose-600 dark:text-rose-400">{pasteError}</p>}
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowQuickPaste(false)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isExtractingPaste}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white transition-colors"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${isExtractingPaste ? 'animate-spin' : ''}`} />
+                <span>
+                  {isExtractingPaste ? 'Extracting with Flash-Lite...' : 'Auto-Extract & Add to Radar'}
+                </span>
+              </button>
+            </div>
+          </motion.form>
+        )}
+      </AnimatePresence>
 
       {/* Collapsible Student Profile Editor */}
       <AnimatePresence initial={false}>
@@ -235,7 +407,7 @@ export function OpportunitiesView({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Year & Degree
+                  Year &amp; Degree
                 </label>
                 <input
                   type="text"
@@ -292,7 +464,7 @@ export function OpportunitiesView({
                 type="submit"
                 className="px-4 py-2 text-xs font-medium rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 transition-colors"
               >
-                Save & Refresh Opportunities
+                Save &amp; Sync Profile
               </button>
             </div>
           </motion.form>
@@ -321,10 +493,11 @@ export function OpportunitiesView({
           {(
             [
               { id: 'all', label: `All (${counts.all})` },
-              { id: 'tech_hackathon', label: `Tech Hackathons (${counts.tech_hackathon})` },
               { id: 'ai_ds_challenge', label: `AI & DS (${counts.ai_ds_challenge})` },
+              { id: 'tech_hackathon', label: `Tech Hackathons (${counts.tech_hackathon})` },
               { id: 'business_hackathon', label: `Business & Case (${counts.business_hackathon})` },
               { id: 'internship', label: `Internships (${counts.internship})` },
+              { id: 'linkedin_email', label: `LinkedIn & Pasted (${counts.linkedin_email})` },
               { id: 'tracked', label: `Tracked (${counts.tracked})` },
             ] as const
           ).map((tab) => (
@@ -350,8 +523,8 @@ export function OpportunitiesView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search IIT, Google, Unstop, Python, business case, internship..."
-              className="w-full pl-10 pr-4 py-2 text-sm rounded-lg border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1221] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              placeholder="Search Devpost, IIT, LinkedIn, AI/DS, Unstop, internship..."
+              className="w-full pl-10 pr-4 py-2 text-sm rounded-lg border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1221] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-600"
             />
           </div>
 
@@ -360,7 +533,7 @@ export function OpportunitiesView({
             onClick={() => setBeginnerOnly((b) => !b)}
             className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
               beginnerOnly
-                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                ? 'border-sky-600 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300'
                 : 'border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1221] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
@@ -386,12 +559,12 @@ export function OpportunitiesView({
           <div className="px-6 py-14 text-center space-y-3">
             <p className="text-base font-semibold text-slate-900 dark:text-white">
               {opportunities.length === 0
-                ? 'Discover live hackathons & internships'
+                ? 'Load zero-cost public hackathon & internship feeds'
                 : 'No opportunities match your filter'}
             </p>
             <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
               {opportunities.length === 0
-                ? 'Pull real-time upcoming tech & business hackathons from top institutes and organizations along with tailored 1st-year AI & DS prerequisites.'
+                ? 'Pull live Devpost hackathons, open-source internship feeds, LinkedIn extractions, and India top-institute portals with zero AI quota cost.'
                 : 'Try clearing your search or switching back to All categories.'}
             </p>
             <button
@@ -405,16 +578,17 @@ export function OpportunitiesView({
                       setBeginnerOnly(false);
                     }
               }
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+              className="px-4 py-2 text-sm font-medium rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition-colors"
             >
-              {opportunities.length === 0 ? 'Scan Live Opportunities' : 'Reset Filters'}
+              {opportunities.length === 0 ? 'Load Live Public Feeds' : 'Reset Filters'}
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-slate-100 dark:divide-sky-400/10">
             {filtered.map((opp) => {
               const isExpanded = expandedId === opp.id;
               const isTracked = trackedIds.has(opp.id);
+              const isRegistered = registeredIdSet.has(opp.id);
               const isSynced = syncedSourceIds.has(`opportunity:${opp.id}`);
 
               const mustCount = opp.prerequisites.mustHaveSkills.length;
@@ -426,16 +600,23 @@ export function OpportunitiesView({
                 opp.prerequisites.firstYearReadiness === 'Beginner Friendly'
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : opp.prerequisites.firstYearReadiness === 'Team Recommended'
-                  ? 'text-blue-700 dark:text-blue-400'
+                  ? 'text-sky-700 dark:text-sky-400'
                   : 'text-amber-700 dark:text-amber-400';
+
+              const sourceOriginLabel =
+                opp.sourceType === 'linkedin_email'
+                  ? 'LinkedIn Mail'
+                  : opp.sourceType === 'quick_paste'
+                  ? 'Quick-Paste'
+                  : opp.sourceName || 'Public Feed';
 
               return (
                 <div key={opp.id} className="transition-colors">
-                  <div className="px-5 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-start justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/35">
+                  <div className="px-5 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-start justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-sky-400/5">
                     <button
                       type="button"
                       onClick={() => setExpandedId(isExpanded ? null : opp.id)}
-                      className="text-left flex-1 min-w-0 space-y-1.5 focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
+                      className="text-left flex-1 min-w-0 space-y-1.5 focus-visible:outline-2 focus-visible:outline-sky-600 rounded"
                     >
                       {/* Unboxed Metadata Line */}
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -445,7 +626,9 @@ export function OpportunitiesView({
                         <span aria-hidden="true">·</span>
                         <span>{CATEGORY_LABELS[opp.category] || opp.category}</span>
                         <span aria-hidden="true">·</span>
-                        <span>{opp.tier}</span>
+                        <span className="text-sky-700 dark:text-sky-400 font-medium">
+                          {sourceOriginLabel}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span>{opp.locationMode}</span>
                         <span aria-hidden="true">·</span>
@@ -467,6 +650,16 @@ export function OpportunitiesView({
                         <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
                           Deadline: {opp.deadlineDisplay}
                         </span>
+                        {opp.eventDateDisplay && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                              ·
+                            </span>
+                            <span className="font-mono tabular-nums text-sky-700 dark:text-sky-300">
+                              Event: {opp.eventDateDisplay}
+                            </span>
+                          </>
+                        )}
                         <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
                           ·
                         </span>
@@ -494,21 +687,49 @@ export function OpportunitiesView({
 
                     {/* Action Controls */}
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {/* Open Form / Website External Link Button */}
+                      {opp.sourceUrl && (
+                        <a
+                          href={opp.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-sky-400/25 bg-white dark:bg-slate-900 text-slate-800 dark:text-sky-200 hover:border-sky-500 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span>Open Form / Website</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+
+                      {/* Mark as Registered Toggle (pins to Registered Countdowns strip) */}
+                      <button
+                        type="button"
+                        onClick={() => onToggleRegistered(opp)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                          isRegistered
+                            ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/60'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{isRegistered ? 'Registered' : 'Mark as Registered'}</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => onToggleTrack(opp)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                           isTracked
-                            ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            ? 'border-sky-600 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                         }`}
+                        title="Enable deadline push alerts"
                       >
                         {isTracked ? (
                           <BookmarkCheck className="w-3.5 h-3.5" />
                         ) : (
                           <Bookmark className="w-3.5 h-3.5" />
                         )}
-                        <span>{isTracked ? 'Alerts On' : 'Track & Alert'}</span>
+                        <span>{isTracked ? 'Alerts On' : 'Alert'}</span>
                       </button>
 
                       {isSynced ? (
@@ -520,10 +741,10 @@ export function OpportunitiesView({
                         <button
                           type="button"
                           onClick={() => onRequestCalendarCreate(buildDraftFromOpportunity(opp))}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition-colors whitespace-nowrap shrink-0"
                         >
                           <CalendarPlus className="w-3.5 h-3.5" />
-                          <span>Add to Calendar</span>
+                          <span>Calendar</span>
                         </button>
                       )}
 
@@ -577,7 +798,7 @@ export function OpportunitiesView({
                                         className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                                           checked
                                             ? 'bg-emerald-600 border-emerald-600 text-white'
-                                            : 'border-slate-300 dark:border-slate-600 group-hover:border-blue-600'
+                                            : 'border-slate-300 dark:border-slate-600 group-hover:border-sky-600'
                                         }`}
                                       >
                                         {checked && <Check className="w-3 h-3" />}
@@ -639,7 +860,7 @@ export function OpportunitiesView({
                           <button
                             type="button"
                             onClick={() => onSendOpportunityAlert(opp)}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline"
                           >
                             <BellRing className="w-3.5 h-3.5" />
                             <span>Send push alert with prerequisites now</span>
@@ -650,9 +871,9 @@ export function OpportunitiesView({
                               href={opp.sourceUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400"
                             >
-                              <span>Official Page / Details</span>
+                              <span>Open Form / Official Website</span>
                               <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                           )}
@@ -667,12 +888,12 @@ export function OpportunitiesView({
         )}
       </section>
 
-      {/* Verified Web Sources from Google Search Grounding */}
+      {/* Public Zero-Cost Feed Sources */}
       {groundingSources.length > 0 && (
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <section className="rounded-xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1221] p-5">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-3">
-            <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>Live Search Sources</span>
+            <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+            <span>Zero-Cost Live Public Feeds</span>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
             {groundingSources.map((src) => (
@@ -681,7 +902,7 @@ export function OpportunitiesView({
                 href={src.uri}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline max-w-[260px]"
+                className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:underline max-w-[260px]"
               >
                 <span className="truncate">{src.title}</span>
                 <ExternalLink className="w-3 h-3 shrink-0" />
@@ -695,8 +916,8 @@ export function OpportunitiesView({
       <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
         <Bell className="w-3.5 h-3.5 shrink-0" />
         <span>
-          Tracked opportunities automatically trigger push alerts with their prerequisite checklist
-          before registration closes.
+          Mark any event as Registered to pin live countdowns at the top of Kairo and sync to Google
+          Calendar in one click.
         </span>
       </div>
     </div>

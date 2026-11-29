@@ -1,0 +1,342 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidCacheEntry(data, userId, cacheKey) {
+      return data.keys().hasAll(['userId', 'cacheKey', 'fetchedAtMs', 'payload', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'cacheKey', 'fetchedAtMs', 'dateKey', 'payload', 'updatedAt'])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.cacheKey is string
+        && data.cacheKey.size() <= 64
+        && data.cacheKey == cacheKey
+        && data.cacheKey in [
+          'daily_briefing',
+          'email_analyses',
+          'linkedin_extractions',
+          'public_opportunities',
+          'gate_daily_drill',
+          'assignment_summaries'
+        ]
+        && data.fetchedAtMs is number
+        && data.fetchedAtMs >= 0
+        && (!('dateKey' in data) || (data.dateKey is string && data.dateKey.size() <= 20))
+        && data.payload is map
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRegisteredEvent(data, userId, eventId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'title',
+          'organizer',
+          'targetDateIso',
+          'category',
+          'isCustom',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'title',
+          'organizer',
+          'targetDateIso',
+          'category',
+          'sourceUrl',
+          'notes',
+          'isCustom',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == eventId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.organizer is string
+        && data.organizer.size() <= 160
+        && data.targetDateIso is string
+        && data.targetDateIso.size() <= 20
+        && data.targetDateIso.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.category is string
+        && data.category.size() <= 60
+        && (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 500))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && data.isCustom is bool
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidGateTopic(data, userId, topicId) {
+      return data.keys().hasAll(['userId', 'topicId', 'status', 'revisionStage', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'topicId',
+          'status',
+          'revisionStage',
+          'nextRevisionIso',
+          'lastStudiedIso',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.topicId is string
+        && data.topicId.size() <= 120
+        && data.topicId == topicId
+        && data.status is string
+        && data.status.size() <= 32
+        && data.status in ['todo', 'studying', 'pyqs_solved', 'mastered']
+        && data.revisionStage is number
+        && data.revisionStage >= 0
+        && data.revisionStage <= 3
+        && (!('nextRevisionIso' in data) || (data.nextRevisionIso is string && data.nextRevisionIso.size() <= 20))
+        && (!('lastStudiedIso' in data) || (data.lastStudiedIso is string && data.lastStudiedIso.size() <= 40))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidGateMistake(data, userId, mistakeId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'subject',
+          'topic',
+          'mistake',
+          'formulaOrFix',
+          'sourceTag',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'subject',
+          'topic',
+          'mistake',
+          'formulaOrFix',
+          'sourceTag',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == mistakeId
+        && data.subject is string
+        && data.subject.size() >= 1
+        && data.subject.size() <= 120
+        && data.topic is string
+        && data.topic.size() >= 1
+        && data.topic.size() <= 160
+        && data.mistake is string
+        && data.mistake.size() >= 1
+        && data.mistake.size() <= 1200
+        && data.formulaOrFix is string
+        && data.formulaOrFix.size() <= 1200
+        && data.sourceTag is string
+        && data.sourceTag.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCustomOpportunity(data, userId, oppId) {
+      return data.keys().hasAll(['userId', 'id', 'data', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'id', 'data', 'createdAt', 'updatedAt'])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == oppId
+        && data.data is map
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll(['userId', 'year', 'branch', 'university', 'city', 'interests', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'year', 'branch', 'university', 'city', 'interests', 'updatedAt'])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.year is string
+        && data.year.size() <= 80
+        && data.branch is string
+        && data.branch.size() <= 120
+        && data.university is string
+        && data.university.size() <= 120
+        && data.city is string
+        && data.city.size() <= 80
+        && data.interests is list
+        && data.interests.size() <= 12
+        && (data.interests.size() == 0 || data.interests[0] is string)
+        && data.updatedAt == request.time;
+    }
+
+    // ---------- User-Isolated Collections ----------
+    match /users/{userId}/cache/{cacheKey} {
+      allow get: if isVerifiedOwner(userId) && isValidId(cacheKey);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(cacheKey)
+        && isValidCacheEntry(incoming(), userId, cacheKey);
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(cacheKey)
+        && isValidCacheEntry(incoming(), userId, cacheKey)
+        && incoming().userId == existing().userId
+        && incoming().cacheKey == existing().cacheKey
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fetchedAtMs', 'dateKey', 'payload', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(cacheKey);
+    }
+
+    match /users/{userId}/registeredEvents/{eventId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(eventId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(eventId)
+        && isValidRegisteredEvent(incoming(), userId, eventId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(eventId)
+        && isValidRegisteredEvent(incoming(), userId, eventId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'organizer',
+          'targetDateIso',
+          'category',
+          'sourceUrl',
+          'notes',
+          'isCustom',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(eventId);
+    }
+
+    match /users/{userId}/gateTopics/{topicId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(topicId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(topicId)
+        && isValidGateTopic(incoming(), userId, topicId);
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(topicId)
+        && isValidGateTopic(incoming(), userId, topicId)
+        && incoming().userId == existing().userId
+        && incoming().topicId == existing().topicId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'revisionStage',
+          'nextRevisionIso',
+          'lastStudiedIso',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(topicId);
+    }
+
+    match /users/{userId}/gateMistakes/{mistakeId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(mistakeId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(mistakeId)
+        && isValidGateMistake(incoming(), userId, mistakeId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(mistakeId)
+        && isValidGateMistake(incoming(), userId, mistakeId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'subject',
+          'topic',
+          'mistake',
+          'formulaOrFix',
+          'sourceTag',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(mistakeId);
+    }
+
+    match /users/{userId}/customOpportunities/{oppId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(oppId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(oppId)
+        && isValidCustomOpportunity(incoming(), userId, oppId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(oppId)
+        && isValidCustomOpportunity(incoming(), userId, oppId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['data', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(oppId);
+    }
+
+    match /users/{userId}/profile/{docId} {
+      allow get: if isVerifiedOwner(userId) && docId == 'settings';
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && docId == 'settings'
+        && isValidUserSettings(incoming(), userId);
+      allow update: if isVerifiedOwner(userId)
+        && docId == 'settings'
+        && isValidUserSettings(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'year',
+          'branch',
+          'university',
+          'city',
+          'interests',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && docId == 'settings';
+    }
+  }
+}

@@ -1,9 +1,6 @@
-import {
-  handleDiscoverOpportunities,
-  type ApiRequest,
-  type ApiResponse,
-} from '../_lib/aiHandlers.js';
+import { handlePublicOpportunityFeeds } from '../_lib/publicFeeds.js';
+import type { ApiRequest, ApiResponse } from '../_lib/aiHandlers.js';
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
-  await handleDiscoverOpportunities(req, res);
+  await handlePublicOpportunityFeeds(req, res);
 }

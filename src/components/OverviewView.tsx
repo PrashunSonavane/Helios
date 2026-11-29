@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CalendarCheck2,
   CalendarPlus,
   Clock,
   ExternalLink,
+  GraduationCap,
   Mail,
   RefreshCw,
+  RotateCcw,
   Square,
   Volume2,
 } from 'lucide-react';
@@ -18,8 +20,10 @@ import type {
   ClassroomEmail,
   DailyBriefing,
   EmailAnalysis,
+  GateTopicProgress,
   NavSection,
   Opportunity,
+  RegisteredEvent,
 } from '../types/workspace';
 import {
   buildDraftFromAssignment,
@@ -31,8 +35,10 @@ import {
   getAssignmentUrgency,
   isAssignmentDone,
 } from '../lib/dateUtils';
+import { getTopicsDueForRevision } from '../data/gateSyllabus';
 import { FocusTimerCard } from './FocusTimerCard';
 import { KairoCoreEmblem } from './KairoCoreEmblem';
+import { RegisteredCountdownsStrip } from './RegisteredCountdownsStrip';
 
 interface OverviewViewProps {
   assignments: Assignment[];
@@ -40,6 +46,8 @@ interface OverviewViewProps {
   emailAnalyses: Record<string, EmailAnalysis>;
   calendarEvents: CalendarEventItem[];
   opportunities: Opportunity[];
+  registeredEvents: RegisteredEvent[];
+  gateTopicProgress: Record<string, GateTopicProgress>;
   trackedOpportunityIds: Set<string>;
   syncedSourceIds: Set<string>;
   briefing: DailyBriefing | null;
@@ -50,6 +58,9 @@ interface OverviewViewProps {
   onRefreshBriefing: () => void;
   onNavigate: (section: NavSection) => void;
   onRequestCalendarCreate: (draft: CalendarDraft) => void;
+  onAddCustomRegisteredEvent: (ev: Omit<RegisteredEvent, 'id' | 'isCustom'>) => void;
+  onRemoveRegisteredEvent: (eventId: string) => void;
+  onMarkGateTopicRevised: (topicId: string) => void;
   onSprintComplete: (minutes: number) => void;
 }
 
@@ -59,6 +70,8 @@ export function OverviewView({
   emailAnalyses,
   calendarEvents,
   opportunities,
+  registeredEvents,
+  gateTopicProgress,
   trackedOpportunityIds,
   syncedSourceIds,
   briefing,
@@ -69,6 +82,9 @@ export function OverviewView({
   onRefreshBriefing,
   onNavigate,
   onRequestCalendarCreate,
+  onAddCustomRegisteredEvent,
+  onRemoveRegisteredEvent,
+  onMarkGateTopicRevised,
   onSprintComplete,
 }: OverviewViewProps) {
   const [clock, setClock] = useState(() => new Date());
@@ -109,6 +125,11 @@ export function OverviewView({
     .filter((a) => Boolean(a.dueDateIso))
     .slice(0, 6);
 
+  const dueGateRevisions = useMemo(
+    () => getTopicsDueForRevision(gateTopicProgress),
+    [gateTopicProgress]
+  );
+
   const greetingHour = now.getHours();
   const greeting =
     greetingHour < 12 ? 'Good morning' : greetingHour < 18 ? 'Good afternoon' : 'Good evening';
@@ -148,7 +169,7 @@ export function OverviewView({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Command Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
@@ -184,7 +205,11 @@ export function OverviewView({
                   : 'border-slate-200 dark:border-sky-400/20 bg-white dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 hover:border-sky-500/50'
               }`}
             >
-              {isSpeaking ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />}
+              {isSpeaking ? (
+                <Square className="w-3.5 h-3.5" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              )}
               <span>{isSpeaking ? 'Stop Audio' : 'Read Briefing'}</span>
             </button>
           )}
@@ -196,10 +221,66 @@ export function OverviewView({
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-sky-400/20 bg-white dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 hover:border-sky-500/50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBriefing ? 'animate-spin' : ''}`} />
-            <span>{isLoadingBriefing ? 'Updating Brief...' : 'Refresh Briefing'}</span>
+            <span>{isLoadingBriefing ? 'Updating Brief...' : 'Force Refresh Brief'}</span>
           </button>
         </div>
       </div>
+
+      {/* Pinned Registered Event Live Countdowns Strip */}
+      <RegisteredCountdownsStrip
+        events={registeredEvents}
+        syncedSourceIds={syncedSourceIds}
+        onAddCustomEvent={onAddCustomRegisteredEvent}
+        onRemoveEvent={onRemoveRegisteredEvent}
+        onSyncToCalendar={onRequestCalendarCreate}
+      />
+
+      {/* GATE CS & DA Spaced-Repetition Due for Revision Today Alert */}
+      {dueGateRevisions.length > 0 && (
+        <section className="rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/70 dark:bg-amber-950/20 px-5 py-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
+              <GraduationCap className="w-4 h-4 shrink-0" />
+              <h2 className="font-display text-sm sm:text-base font-semibold">
+                GATE CS &amp; DA · Due for Revision Today ({dueGateRevisions.length})
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('gate')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 dark:text-amber-300 hover:underline whitespace-nowrap shrink-0"
+            >
+              <span>Open GATE Hub</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {dueGateRevisions.slice(0, 4).map(({ topic, progress }) => (
+              <div
+                key={topic.id}
+                className="rounded-lg border border-amber-200/80 dark:border-amber-500/25 bg-white/80 dark:bg-[#0B1221]/80 px-3.5 py-2.5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                    {topic.subject}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {topic.title} · Stage {progress.revisionStage}/3
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onMarkGateTopicRevised(topic.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md bg-amber-600 hover:bg-amber-500 text-white whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Revised</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 4-Column Flat HUD KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 dark:border-sky-400/15 rounded-xl bg-white dark:bg-[#0B1221] divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-sky-400/15 overflow-hidden">
@@ -212,9 +293,7 @@ export function OverviewView({
           <p className="mt-2 font-mono tabular-nums text-3xl font-semibold text-slate-900 dark:text-white">
             {isLoadingWorkspace ? '—' : dueThisWeek.length}
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Active Classroom items
-          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Active Classroom items</p>
         </button>
 
         <button
@@ -222,7 +301,7 @@ export function OverviewView({
           onClick={() => onNavigate('assignments')}
           className="p-5 text-left hover:bg-slate-50/80 dark:hover:bg-sky-400/5 transition-colors"
         >
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Urgent & Overdue</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Urgent &amp; Overdue</p>
           <p
             className={`mt-2 font-mono tabular-nums text-3xl font-semibold ${
               urgentOrOverdue.length > 0
@@ -261,7 +340,7 @@ export function OverviewView({
             {opportunities.length}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Hackathons & internships
+            Public feeds + LinkedIn
           </p>
         </button>
       </div>
@@ -282,7 +361,7 @@ export function OverviewView({
                 Kairo Daily Briefing
               </h2>
               <span className="text-xs font-mono text-sky-600 dark:text-sky-400">
-                Classroom · Calendar · Priorities
+                6h Cached · Flash-Lite
               </span>
             </div>
 
@@ -338,10 +417,12 @@ export function OverviewView({
                 )}
               </div>
             ) : (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Standing by, Boss. Click Refresh Briefing to compile your day from Google Classroom
-                and Calendar.
-              </p>
+              <div className="space-y-2.5">
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  Standing by, Boss. Click Force Refresh Brief to compile today’s priorities from
+                  Classroom and Calendar (cached for 6 hours).
+                </p>
+              </div>
             )}
           </motion.section>
 
@@ -384,7 +465,7 @@ export function OverviewView({
                   All clear on dated Classroom deadlines, Boss.
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Great window to explore upcoming hackathons or sharpen your AI & DS toolkit.
+                  Great window to tackle your GATE CS &amp; DA reps or explore upcoming hackathons.
                 </p>
               </div>
             ) : (
@@ -469,7 +550,7 @@ export function OverviewView({
                     Dates Detected in Classroom Emails
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Strictly parsed from classroom.google.com notifications
+                    Strictly isolated to classroom.google.com notifications
                   </p>
                 </div>
                 <button
@@ -585,7 +666,7 @@ export function OverviewView({
             {opportunities.length === 0 ? (
               <div className="p-5 space-y-2.5">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Live hackathons & 1st-year AI/DS internships with prerequisites will load here.
+                  Zero-cost public hackathon feeds and LinkedIn extractions appear here.
                 </p>
                 <button
                   type="button"
@@ -618,18 +699,31 @@ export function OverviewView({
                         <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
                           Needs: {opp.prerequisites.mustHaveSkills.slice(0, 3).join(', ')}
                         </p>
-                        {!isSynced && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onRequestCalendarCreate(buildDraftFromOpportunity(opp))
-                            }
-                            className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline pt-0.5"
-                          >
-                            <CalendarPlus className="w-3 h-3" />
-                            <span>Add deadline</span>
-                          </button>
-                        )}
+                        <div className="flex items-center gap-3 pt-0.5">
+                          {opp.sourceUrl && (
+                            <a
+                              href={opp.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline"
+                            >
+                              <span>Open Site</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                          {!isSynced && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onRequestCalendarCreate(buildDraftFromOpportunity(opp))
+                              }
+                              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-sky-500"
+                            >
+                              <CalendarPlus className="w-3 h-3" />
+                              <span>Add deadline</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
