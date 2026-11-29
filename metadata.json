@@ -1,0 +1,6 @@
+{
+  "name": "Kairo",
+  "description": "Minimalist academic deadline tracker that syncs Google Classroom assignments, summarizes Classroom emails, adds dates to Google Calendar, and sends push deadline alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
