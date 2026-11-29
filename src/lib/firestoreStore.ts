@@ -449,6 +449,14 @@ export async function syncGateTopicsFromFirestore(
         topicId,
         status: data.status || 'todo',
         revisionStage: typeof data.revisionStage === 'number' ? data.revisionStage : 0,
+        completed:
+          typeof data.completed === 'boolean'
+            ? data.completed
+            : data.status === 'mastered',
+        completedSubtopics: Array.isArray(data.completedSubtopics)
+          ? data.completedSubtopics.filter((s): s is string => typeof s === 'string').slice(0, 30)
+          : undefined,
+        notes: typeof data.notes === 'string' ? data.notes.slice(0, 2000) : undefined,
         nextRevisionIso:
           typeof data.nextRevisionIso === 'string' && data.nextRevisionIso
             ? data.nextRevisionIso
@@ -483,8 +491,18 @@ export async function saveGateTopicToFirestore(
       topicId: safeId,
       status: progress.status,
       revisionStage: Math.max(0, Math.min(3, Math.round(progress.revisionStage))),
+      completed: Boolean(progress.completed ?? progress.status === 'mastered'),
       updatedAt: serverTimestamp(),
     };
+    if (Array.isArray(progress.completedSubtopics)) {
+      payload.completedSubtopics = progress.completedSubtopics
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .slice(0, 30)
+        .map((s) => s.slice(0, 160));
+    }
+    if (typeof progress.notes === 'string') {
+      payload.notes = progress.notes.slice(0, 2000);
+    }
     if (progress.nextRevisionIso) {
       payload.nextRevisionIso = progress.nextRevisionIso.slice(0, 20);
     }

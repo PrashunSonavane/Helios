@@ -46,7 +46,7 @@
     },
     "GateTopicProgress": {
       "title": "GateTopicProgress",
-      "description": "GATE CS & DA syllabus topic status and spaced-repetition revision schedule.",
+      "description": "GATE CS & DA syllabus chapter completion, subtopic checklist, progress comments, and spaced-repetition schedule.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -57,6 +57,9 @@
           "maxLength": 32
         },
         "revisionStage": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "completedSubtopics": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 2000 },
         "nextRevisionIso": { "type": "string", "maxLength": 20 },
         "lastStudiedIso": { "type": "string", "maxLength": 40 },
         "updatedAt": { "type": "string", "format": "date-time" }

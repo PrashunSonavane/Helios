@@ -25,12 +25,12 @@ export function SignInView({
   const [imgError, setImgError] = useState(false);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#060B14] kairo-hud-backdrop text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex flex-col kairo-hud-backdrop text-slate-900 dark:text-slate-100">
       {/* Clean 3-Zone Top Bar */}
-      <header className="w-full border-b border-slate-200 dark:border-sky-400/15 bg-white/90 dark:bg-[#060B14]/85 backdrop-blur-md">
+      <header className="w-full border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/88 dark:bg-[#040812]/82 backdrop-blur-xl relative">
         <div className="max-w-7xl mx-auto px-6 lg:px-10 h-16 flex items-center justify-between gap-8">
           <span className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
-            Kairo
+            Helios
           </span>
 
           <nav
@@ -98,7 +98,7 @@ export function SignInView({
             </h1>
 
             <p className="text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl mb-8">
-              Kairo syncs your Google Classroom coursework, extracts dates exclusively from Google
+              Helios syncs your Google Classroom coursework, extracts dates exclusively from Google
               Classroom emails, schedules confirmed Google Calendar blocks, and tracks upcoming
               hackathons and internships with exact prerequisites.
             </p>
@@ -157,14 +157,17 @@ export function SignInView({
               </div>
             )}
 
-            <div className="flex items-start gap-2.5 text-xs text-slate-500 dark:text-slate-400 pt-3 border-t border-slate-200 dark:border-sky-400/15 max-w-lg">
-              <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 text-xs text-slate-500 dark:text-slate-400 pt-3 border-t border-slate-200 dark:border-cyan-400/15 max-w-lg">
+              <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                Strict privacy protocol: Kairo reads exclusively emails from{' '}
-                <span className="font-mono text-slate-700 dark:text-sky-200">
+                Strict privacy protocol: Helios isolates{' '}
+                <span className="font-mono text-slate-700 dark:text-cyan-200">
                   classroom.google.com
-                </span>
-                . Personal mail is never accessed, and every Calendar write waits for your approval.
+                </span>{' '}
+                coursework from{' '}
+                <span className="font-mono text-slate-700 dark:text-cyan-200">linkedin.com</span>{' '}
+                opportunity alerts. Personal mail is never accessed, and every Calendar write waits
+                for your approval.
               </p>
             </div>
           </motion.div>
@@ -188,7 +191,7 @@ export function SignInView({
               <div className="w-full h-full flex flex-col items-center justify-center p-10 bg-gradient-to-br from-slate-950 to-slate-900 text-center">
                 <KairoCoreEmblem size="lg" />
                 <p className="font-display text-lg font-semibold text-white mt-4">
-                  Kairo Command Deck
+                  Helios Command Deck
                 </p>
                 <p className="text-sm text-slate-400 mt-1">
                   Classroom deadlines, mail summaries, and opportunity radar

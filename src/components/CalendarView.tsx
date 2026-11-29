@@ -154,7 +154,7 @@ export function CalendarView({
                             </p>
                             {ev.kairoSourceId && (
                               <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap shrink-0">
-                                · Added via Kairo
+                                · Added via Helios
                               </span>
                             )}
                           </div>

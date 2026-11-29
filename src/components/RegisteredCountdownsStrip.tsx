@@ -22,7 +22,7 @@ interface RegisteredCountdownsStripProps {
 function buildCalendarDraft(ev: RegisteredEvent): CalendarDraft {
   return {
     sourceId: `registered:${ev.id}`,
-    sourceLabel: `Registered Countdown · ${ev.organizer || 'Kairo'}`,
+    sourceLabel: `Registered Countdown · ${ev.organizer || 'Helios'}`,
     title: ev.organizer ? `${ev.title} (${ev.organizer})` : ev.title,
     startDate: ev.targetDateIso,
     startTime: '09:00',
@@ -46,9 +46,8 @@ function formatCountdownHeading(days: number, title: string): {
   urgency: 'critical' | 'soon' | 'calm' | 'past';
 } {
   if (days < 0) {
-    const abs = Math.abs(days);
     return {
-      daysPart: `${abs}d ago`,
+      daysPart: `${Math.abs(days)}d ago`,
       restPart: title,
       urgency: 'past',
     };
@@ -100,7 +99,6 @@ export function RegisteredCountdownsStrip({
         daysRemaining: getDaysUntilDate(ev.targetDateIso),
       }))
       .sort((a, b) => {
-        // Put upcoming events before past events, soonest first
         if (a.daysRemaining >= 0 && b.daysRemaining < 0) return -1;
         if (a.daysRemaining < 0 && b.daysRemaining >= 0) return 1;
         return a.daysRemaining - b.daysRemaining;
@@ -138,39 +136,39 @@ export function RegisteredCountdownsStrip({
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-sky-400/20 bg-white dark:bg-[#0B1221] overflow-hidden">
-      <div className="px-5 py-3.5 border-b border-slate-200 dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-3">
+    <section className="hud-surface rounded-xl border border-slate-200/90 dark:border-cyan-400/20 overflow-hidden">
+      {/* Compact Single-Row Header */}
+      <div className="px-5 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Timer className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-          <div className="min-w-0">
-            <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white truncate">
-              My Registered Countdowns
-            </h2>
-          </div>
-          <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-sky-300/70">
-            ({sortedEvents.length})
+          <Timer className="w-4 h-4 text-sky-600 dark:text-cyan-400 shrink-0" />
+          <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+            Registered Countdowns
+          </h2>
+          <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-cyan-300/70">
+            {sortedEvents.length > 0 ? `· ${sortedEvents.length} active` : '· None pinned yet'}
           </span>
         </div>
 
         <button
           type="button"
           onClick={() => setShowAddForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-sky-400/25 bg-slate-50 dark:bg-sky-400/10 text-slate-700 dark:text-sky-200 hover:border-sky-500 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-cyan-400/25 bg-slate-50/80 dark:bg-cyan-400/10 text-slate-700 dark:text-cyan-200 hover:border-sky-500 dark:hover:border-cyan-400 transition-colors whitespace-nowrap shrink-0"
         >
           {showAddForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-          <span>{showAddForm ? 'Close' : '+ Add Custom Event'}</span>
+          <span>{showAddForm ? 'Close' : 'Add Custom Event'}</span>
         </button>
       </div>
 
+      {/* Expandable Add Custom Event Form */}
       <AnimatePresence initial={false}>
         {showAddForm && (
           <motion.form
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             onSubmit={handleSubmit}
-            className="px-5 py-4 bg-slate-50/80 dark:bg-slate-950/60 border-b border-slate-200 dark:border-sky-400/15 space-y-3 overflow-hidden"
+            className="px-5 py-4 bg-slate-50/80 dark:bg-[#050B16]/80 border-t border-slate-200 dark:border-cyan-400/15 space-y-3"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
@@ -183,7 +181,7 @@ export function RegisteredCountdownsStrip({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., IIT Dhanbad Business Hackathon"
-                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white focus:outline-none focus:border-cyan-400"
                 />
               </div>
               <div>
@@ -195,7 +193,7 @@ export function RegisteredCountdownsStrip({
                   value={organizer}
                   onChange={(e) => setOrganizer(e.target.value)}
                   placeholder="e.g., IIT ISM Dhanbad"
-                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white focus:outline-none focus:border-cyan-400"
                 />
               </div>
               <div>
@@ -207,7 +205,7 @@ export function RegisteredCountdownsStrip({
                   required
                   value={targetDateIso}
                   onChange={(e) => setTargetDateIso(e.target.value)}
-                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
+                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white font-mono focus:outline-none focus:border-cyan-400"
                 />
               </div>
               <div>
@@ -219,7 +217,7 @@ export function RegisteredCountdownsStrip({
                   value={sourceUrl}
                   onChange={(e) => setSourceUrl(e.target.value)}
                   placeholder="https://..."
-                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white focus:outline-none focus:border-cyan-400"
                 />
               </div>
             </div>
@@ -229,11 +227,11 @@ export function RegisteredCountdownsStrip({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Optional prep note or team reminder..."
-                className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white focus:outline-none focus:border-cyan-400"
               />
               <button
                 type="submit"
-                className="px-4 py-1.5 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition-colors whitespace-nowrap shrink-0 self-end sm:self-auto"
+                className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950 text-white transition-colors whitespace-nowrap shrink-0 self-end sm:self-auto"
               >
                 Pin Countdown
               </button>
@@ -242,15 +240,9 @@ export function RegisteredCountdownsStrip({
         )}
       </AnimatePresence>
 
-      {sortedEvents.length === 0 ? (
-        <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <span>
-            Click <strong className="text-slate-700 dark:text-slate-200">Mark as Registered</strong>{' '}
-            on any hackathon/internship or add a custom event to lock live countdowns here, Boss.
-          </span>
-        </div>
-      ) : (
-        <div className="p-3.5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+      {/* Flat Divided Telemetry Grid (no nested card-within-card bulk) */}
+      {sortedEvents.length > 0 && (
+        <div className="border-t border-slate-200/80 dark:border-cyan-400/15 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200/80 dark:divide-cyan-400/15">
           {sortedEvents.map(({ event, daysRemaining }) => {
             const { daysPart, restPart, urgency } = formatCountdownHeading(
               daysRemaining,
@@ -260,15 +252,6 @@ export function RegisteredCountdownsStrip({
               syncedSourceIds.has(`registered:${event.id}`) ||
               syncedSourceIds.has(`opportunity:${event.id}`);
 
-            const urgencyColors =
-              urgency === 'critical'
-                ? 'border-rose-300 dark:border-rose-500/40 bg-rose-50/50 dark:bg-rose-950/20'
-                : urgency === 'soon'
-                ? 'border-amber-300 dark:border-amber-500/35 bg-amber-50/50 dark:bg-amber-950/20'
-                : urgency === 'past'
-                ? 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 opacity-75'
-                : 'border-slate-200 dark:border-sky-400/20 bg-slate-50/60 dark:bg-slate-900/60';
-
             const numberColor =
               urgency === 'critical'
                 ? 'text-rose-600 dark:text-rose-400'
@@ -276,12 +259,12 @@ export function RegisteredCountdownsStrip({
                 ? 'text-amber-600 dark:text-amber-400'
                 : urgency === 'past'
                 ? 'text-slate-500 dark:text-slate-400'
-                : 'text-sky-600 dark:text-sky-400';
+                : 'text-sky-600 dark:text-cyan-300';
 
             return (
               <div
                 key={event.id}
-                className={`rounded-lg border p-3.5 flex flex-col justify-between gap-3 transition-colors ${urgencyColors}`}
+                className="px-5 py-3.5 flex flex-col justify-between gap-2.5 hover:bg-slate-50/70 dark:hover:bg-cyan-400/5 transition-colors"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -291,7 +274,7 @@ export function RegisteredCountdownsStrip({
                       </span>{' '}
                       <span>{restPart}</span>
                     </p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">
                       {event.organizer ? `${event.organizer} · ` : ''}
                       <span className="font-mono tabular-nums">{event.targetDateIso}</span>
                     </p>
@@ -301,15 +284,15 @@ export function RegisteredCountdownsStrip({
                     type="button"
                     onClick={() => onRemoveEvent(event.id)}
                     aria-label={`Remove ${event.title} countdown`}
-                    className="p-1 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white/60 dark:hover:bg-slate-800 shrink-0"
+                    className="p-1 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-sky-400/10">
+                <div className="flex items-center justify-between gap-3 text-[11px]">
                   {isSynced ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                    <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
                       <CalendarCheck2 className="w-3.5 h-3.5" />
                       Synced to Calendar
                     </span>
@@ -317,10 +300,10 @@ export function RegisteredCountdownsStrip({
                     <button
                       type="button"
                       onClick={() => onSyncToCalendar(buildCalendarDraft(event))}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-sky-300 hover:underline"
+                      className="inline-flex items-center gap-1 font-medium text-sky-700 dark:text-cyan-300 hover:underline whitespace-nowrap"
                     >
                       <CalendarPlus className="w-3.5 h-3.5" />
-                      Sync to Google Calendar
+                      Sync to Calendar
                     </button>
                   )}
 
@@ -329,9 +312,9 @@ export function RegisteredCountdownsStrip({
                       href={event.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-400"
+                      className="inline-flex items-center gap-1 font-medium text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-cyan-300 whitespace-nowrap"
                     >
-                      <span>Link</span>
+                      <span>Open</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   )}

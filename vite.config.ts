@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Kairo — Personal Academic Command Deck',
-          short_name: 'Kairo',
+          name: 'Helios — Personal Academic Command Deck',
+          short_name: 'Helios',
           description:
             'Track Google Classroom assignments, summarize Classroom emails, sync Google Calendar dates, and discover hackathons & internships with prerequisites.',
           theme_color: '#060B14',

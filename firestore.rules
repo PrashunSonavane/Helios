@@ -113,6 +113,9 @@ service cloud.firestore {
           'topicId',
           'status',
           'revisionStage',
+          'completed',
+          'completedSubtopics',
+          'notes',
           'nextRevisionIso',
           'lastStudiedIso',
           'updatedAt'
@@ -129,6 +132,13 @@ service cloud.firestore {
         && data.revisionStage is number
         && data.revisionStage >= 0
         && data.revisionStage <= 3
+        && (!('completed' in data) || data.completed is bool)
+        && (!('completedSubtopics' in data) || (
+          data.completedSubtopics is list
+          && data.completedSubtopics.size() <= 30
+          && (data.completedSubtopics.size() == 0 || data.completedSubtopics[0] is string)
+        ))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
         && (!('nextRevisionIso' in data) || (data.nextRevisionIso is string && data.nextRevisionIso.size() <= 20))
         && (!('lastStudiedIso' in data) || (data.lastStudiedIso is string && data.lastStudiedIso.size() <= 40))
         && data.updatedAt == request.time;
@@ -270,6 +280,9 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'status',
           'revisionStage',
+          'completed',
+          'completedSubtopics',
+          'notes',
           'nextRevisionIso',
           'lastStudiedIso',
           'updatedAt'

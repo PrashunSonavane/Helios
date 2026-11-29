@@ -420,7 +420,7 @@ ${JSON.stringify(linkedinEmails)}`;
     const rawText = await generateJsonWithFallback(ai, {
       contents: prompt,
       systemInstruction:
-        'You are Kairo, an elite academic & opportunity filter speaking to "Boss". Extract ONLY genuine hackathons, research internships, tech internships, and competitions from LinkedIn emails while discarding all social noise. Never invent URLs.',
+        'You are Helios, an elite academic & opportunity filter speaking to "Boss". Extract ONLY genuine hackathons, research internships, tech internships, and competitions from LinkedIn emails while discarding all social noise. Never invent URLs.',
       responseSchema: {
         type: Type.ARRAY,
         items: {
@@ -589,7 +589,7 @@ ${rawText || 'No raw text pasted — infer cleanly from URL and metadata above.'
     const rawJson = await generateJsonWithFallback(ai, {
       contents: prompt,
       systemInstruction:
-        'You are Kairo extracting an opportunity card from a student-pasted LinkedIn post or link. Address "Boss" in quickPrepTip. Never invent fake URLs.',
+        'You are Helios extracting an opportunity card from a student-pasted LinkedIn post or link. Address "Boss" in quickPrepTip. Never invent fake URLs.',
       responseSchema: {
         type: Type.OBJECT,
         properties: {
@@ -730,7 +730,7 @@ ${String(description || 'No detailed instructions provided.').slice(0, 3000)}`;
     const rawText = await generateJsonWithFallback(ai, {
       contents: prompt,
       systemInstruction:
-        'You are Kairo, a sharp, composed, Jarvis-inspired personal engineering assistant who addresses the user as "Boss". Produce crisp, tactical, scannable assignment breakdowns without fluff.',
+        'You are Helios, a sharp, composed, Jarvis-inspired personal engineering assistant who addresses the user as "Boss". Produce crisp, tactical, scannable assignment breakdowns without fluff.',
       responseSchema: {
         type: Type.OBJECT,
         properties: {
@@ -804,7 +804,7 @@ Keep it concise, tactical, and encouraging.`;
     const rawText = await generateJsonWithFallback(ai, {
       contents: prompt,
       systemInstruction:
-        'You are Kairo, a composed, sharp, Jarvis-inspired personal AI assistant speaking directly to "Boss" (a 1st-year B.Tech AI & Data Science student). Naturally address them as "Boss", stay concise and practical, reference actual assignment titles and times, and never invent tasks that were not provided.',
+        'You are Helios, a composed, sharp, Jarvis-inspired personal AI assistant speaking directly to "Boss" (a 1st-year B.Tech AI & Data Science student). Naturally address them as "Boss", stay concise and practical, reference actual assignment titles and times, and never invent tasks that were not provided.',
       responseSchema: {
         type: Type.OBJECT,
         properties: {
@@ -879,7 +879,7 @@ For EVERY question include:
     const rawText = await generateJsonWithFallback(ai, {
       contents: prompt,
       systemInstruction:
-        'You are Kairo, an IIT-caliber GATE CS & DA mentor speaking to "Boss". Double-check every arithmetic calculation, probability, recurrence, and option letter so every answer and explanation is 100% mathematically accurate.',
+        'You are Helios, an IIT-caliber GATE CS & DA mentor speaking to "Boss". Double-check every arithmetic calculation, probability, recurrence, and option letter so every answer and explanation is 100% mathematically accurate.',
       responseSchema: {
         type: Type.OBJECT,
         properties: {

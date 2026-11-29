@@ -52,12 +52,12 @@ export function AlertsView({
 
   const permissionDescription =
     permission === 'granted'
-      ? 'Browser push notifications are enabled. Kairo watches your Classroom deadlines and tracked hackathons & internships automatically.'
+      ? 'Browser push notifications are enabled. Helios watches your Classroom deadlines and tracked hackathons & internships automatically.'
       : permission === 'denied'
-      ? 'Notifications are blocked in your browser settings. Enable notifications for this site in your browser permissions, or rely on Kairo in-app alerts.'
+      ? 'Notifications are blocked in your browser settings. Enable notifications for this site in your browser permissions, or rely on Helios in-app alerts.'
       : permission === 'unsupported'
       ? 'This browser does not support native push notifications. In-app deadline banners and chimes remain active.'
-      : 'Allow browser push notifications so Kairo can alert you before assignments and hackathons come due, including prerequisites.';
+      : 'Allow browser push notifications so Helios can alert you before assignments and hackathons come due, including prerequisites.';
 
   return (
     <div className="space-y-6">

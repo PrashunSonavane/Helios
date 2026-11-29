@@ -94,6 +94,7 @@ import {
   computeNextProgressForStatus,
   getTodayIso,
   getTopicsDueForRevision,
+  toggleTopicCompletedProgress,
 } from './data/gateSyllabus';
 import type {
   AlertLogItem,
@@ -131,15 +132,35 @@ import { KairoCoreEmblem } from './components/KairoCoreEmblem';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
-const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'assignments', label: 'Assignments', icon: BookOpen },
-  { id: 'inbox', label: 'Mail Digest', icon: Mail },
-  { id: 'opportunities', label: 'Opportunities', icon: Compass },
-  { id: 'gate', label: 'GATE CS & DA', icon: GraduationCap },
-  { id: 'calendar', label: 'Calendar', icon: Calendar },
-  { id: 'alerts', label: 'Push Alerts', icon: Bell },
+const NAV_GROUPS: Array<{
+  heading: string;
+  items: Array<{ id: NavSection; label: string; icon: typeof LayoutDashboard }>;
+}> = [
+  {
+    heading: 'Command',
+    items: [
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { id: 'assignments', label: 'Assignments', icon: BookOpen },
+      { id: 'inbox', label: 'Mail Digest', icon: Mail },
+    ],
+  },
+  {
+    heading: 'Growth & Prep',
+    items: [
+      { id: 'opportunities', label: 'Opportunities', icon: Compass },
+      { id: 'gate', label: 'GATE CS & DA', icon: GraduationCap },
+    ],
+  },
+  {
+    heading: 'Schedule',
+    items: [
+      { id: 'calendar', label: 'Calendar', icon: Calendar },
+      { id: 'alerts', label: 'Push Alerts', icon: Bell },
+    ],
+  },
 ];
+
+const NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 const THEME_STORAGE_KEY = 'kairo_theme_v1';
 const PROFILE_STORAGE_KEY = 'kairo_student_profile_v1';
@@ -1122,6 +1143,120 @@ export default function App() {
     void saveGateTopicToFirestore(uid, updated);
   };
 
+  const handleToggleGateTopicCompleted = (topicId: string) => {
+    const uid = userRef.current?.uid;
+    const current = gateTopicProgress[topicId];
+    const updated = toggleTopicCompletedProgress(topicId, current);
+    setGateTopicProgress((prev) => {
+      const next = { ...prev, [topicId]: updated };
+      writeLocalGateTopics(next);
+      return next;
+    });
+    void saveGateTopicToFirestore(uid, updated);
+    const topicDef = GATE_SYLLABUS.find((t) => t.id === topicId);
+    if (updated.completed && topicDef) {
+      showToast('Chapter completed, Boss', `${topicDef.subject} ticked off in your GATE tracker.`);
+    }
+  };
+
+  const handleToggleGateSubtopic = (topicId: string, subtopic: string) => {
+    const uid = userRef.current?.uid;
+    const current = gateTopicProgress[topicId];
+    const existing = current?.completedSubtopics || [];
+    const exists = existing.includes(subtopic);
+    const nextSubtopics = exists
+      ? existing.filter((s) => s !== subtopic)
+      : [...existing, subtopic].slice(0, 30);
+
+    const todayIso = getTodayIso();
+    const baseStatus: GateTopicStatus =
+      current?.status && current.status !== 'todo'
+        ? current.status
+        : nextSubtopics.length > 0
+        ? 'studying'
+        : 'todo';
+
+    const updated: GateTopicProgress = {
+      ...(current || { topicId, status: baseStatus, revisionStage: 0 }),
+      topicId,
+      status: baseStatus,
+      revisionStage:
+        current?.revisionStage !== undefined
+          ? current.revisionStage
+          : baseStatus === 'studying'
+          ? 1
+          : 0,
+      completed: current?.completed ?? baseStatus === 'mastered',
+      completedSubtopics: nextSubtopics,
+      ...(baseStatus !== 'todo' && !current?.nextRevisionIso
+        ? { lastStudiedIso: todayIso, nextRevisionIso: addDaysIso(new Date(), 3) }
+        : {}),
+    };
+
+    setGateTopicProgress((prev) => {
+      const next = { ...prev, [topicId]: updated };
+      writeLocalGateTopics(next);
+      return next;
+    });
+    void saveGateTopicToFirestore(uid, updated);
+  };
+
+  const handleSetAllGateSubtopics = (topicId: string, subtopics: string[]) => {
+    const uid = userRef.current?.uid;
+    const current = gateTopicProgress[topicId];
+    const todayIso = getTodayIso();
+    const baseStatus: GateTopicStatus =
+      current?.status && current.status !== 'todo'
+        ? current.status
+        : subtopics.length > 0
+        ? 'studying'
+        : 'todo';
+
+    const updated: GateTopicProgress = {
+      ...(current || { topicId, status: baseStatus, revisionStage: 0 }),
+      topicId,
+      status: baseStatus,
+      revisionStage:
+        current?.revisionStage !== undefined
+          ? current.revisionStage
+          : baseStatus === 'studying'
+          ? 1
+          : 0,
+      completed: current?.completed ?? baseStatus === 'mastered',
+      completedSubtopics: subtopics.slice(0, 30),
+      ...(baseStatus !== 'todo' && !current?.nextRevisionIso
+        ? { lastStudiedIso: todayIso, nextRevisionIso: addDaysIso(new Date(), 3) }
+        : {}),
+    };
+
+    setGateTopicProgress((prev) => {
+      const next = { ...prev, [topicId]: updated };
+      writeLocalGateTopics(next);
+      return next;
+    });
+    void saveGateTopicToFirestore(uid, updated);
+  };
+
+  const handleUpdateGateTopicNotes = (topicId: string, notes: string) => {
+    const uid = userRef.current?.uid;
+    const trimmed = notes.slice(0, 2000);
+    const current = gateTopicProgress[topicId];
+    if ((current?.notes || '') === trimmed) return;
+
+    const updated: GateTopicProgress = {
+      ...(current || { topicId, status: 'todo', revisionStage: 0, completed: false }),
+      topicId,
+      notes: trimmed,
+    };
+
+    setGateTopicProgress((prev) => {
+      const next = { ...prev, [topicId]: updated };
+      writeLocalGateTopics(next);
+      return next;
+    });
+    void saveGateTopicToFirestore(uid, updated);
+  };
+
   const handleMarkGateTopicRevised = (topicId: string) => {
     const uid = userRef.current?.uid;
     const current = gateTopicProgress[topicId];
@@ -1236,7 +1371,7 @@ export default function App() {
     const result = await requestNotificationPermission();
     setNotifPermission(result);
     if (result === 'granted') {
-      const title = 'Kairo alerts online, Boss';
+      const title = 'Helios alerts online, Boss';
       const body = 'You will receive browser push alerts ahead of deadlines and opportunities.';
       fireBrowserNotification(title, body, 'kairo-welcome', notifPrefs.soundEnabled);
       recordAlert(title, body, 'test');
@@ -1254,7 +1389,7 @@ export default function App() {
       const perm = await requestNotificationPermission();
       setNotifPermission(perm);
     }
-    const title = 'Heads up, Boss — Kairo Alert Test';
+    const title = 'Heads up, Boss — Helios Alert Test';
     const body = 'Your upcoming Google Classroom deadlines will alert you like this.';
     fireBrowserNotification(title, body, `test-${Date.now()}`, notifPrefs.soundEnabled);
     recordAlert(title, body, 'test');
@@ -1344,14 +1479,14 @@ export default function App() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-[#060B14] kairo-hud-backdrop text-slate-900 dark:text-slate-100 px-6">
+      <div className="min-h-screen flex flex-col items-center justify-center kairo-hud-backdrop text-slate-900 dark:text-slate-100 px-6">
         <div className="flex flex-col items-center gap-4 text-center">
           <KairoCoreEmblem size="lg" active />
           <div className="space-y-1">
             <h1 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Kairo
+              Helios
             </h1>
-            <p className="text-xs font-mono text-slate-500 dark:text-sky-300/75">
+            <p className="text-xs font-mono text-slate-500 dark:text-cyan-300/80">
               Restoring your command deck session, Boss...
             </p>
           </div>
@@ -1378,77 +1513,88 @@ export default function App() {
     linkedinOpportunities.length;
   const activeTitle = NAV_ITEMS.find((n) => n.id === activeNav)?.label || 'Overview';
 
+  const getNavCount = (id: NavSection): number | null => {
+    if (id === 'assignments') return pendingCount;
+    if (id === 'inbox') return detectedDatesCount;
+    if (id === 'opportunities') return combinedOpportunities.length;
+    if (id === 'gate') return dueGateRevisionsCount;
+    if (id === 'calendar') return calendarEvents.length;
+    return null;
+  };
+
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-[#060B14] kairo-hud-backdrop text-slate-900 dark:text-slate-100">
-      {/* Desktop Sidebar (256px) */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#080F1D]">
-        <div className="h-16 px-6 flex items-center gap-2.5 border-b border-slate-200 dark:border-sky-400/15">
+    <div className="min-h-screen flex kairo-hud-backdrop text-slate-900 dark:text-slate-100">
+      {/* Desktop Sidebar (248px) */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-62 lg:fixed lg:inset-y-0 border-r border-slate-200/90 dark:border-cyan-400/15 bg-white/95 dark:bg-[#050B16]/92 backdrop-blur-xl">
+        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-200/80 dark:border-cyan-400/15">
           <KairoCoreEmblem size="sm" active={isSyncing} />
           <span className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-            Kairo
+            Helios
           </span>
         </div>
 
-        <nav aria-label="Workspace navigation" className="flex-1 px-3 py-5 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeNav === item.id;
-            const count =
-              item.id === 'assignments'
-                ? pendingCount
-                : item.id === 'inbox'
-                ? detectedDatesCount
-                : item.id === 'opportunities'
-                ? combinedOpportunities.length
-                : item.id === 'gate'
-                ? dueGateRevisionsCount
-                : item.id === 'calendar'
-                ? calendarEvents.length
-                : null;
+        <nav aria-label="Workspace navigation" className="flex-1 px-3 py-5 space-y-5 overflow-y-auto">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.heading} className="space-y-1">
+              <p className="px-3 pb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                {group.heading}
+              </p>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeNav === item.id;
+                const count = getNavCount(item.id);
 
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveNav(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-sky-50 dark:bg-sky-400/15 text-sky-700 dark:text-sky-300'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-sky-400/5 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </span>
-                {count !== null && count > 0 && (
-                  <span
-                    className={`text-xs font-mono tabular-nums ${
-                      item.id === 'gate'
-                        ? 'text-amber-600 dark:text-amber-400 font-semibold'
-                        : 'text-slate-500 dark:text-sky-300/70'
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveNav(item.id)}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-sky-50 dark:bg-cyan-400/12 text-sky-700 dark:text-cyan-200 ring-1 ring-inset ring-sky-200/80 dark:ring-cyan-400/25'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-cyan-400/5 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                    <span className="flex items-center gap-2.5">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          active ? 'text-sky-600 dark:text-cyan-300' : ''
+                        }`}
+                      />
+                      <span>{item.label}</span>
+                    </span>
+                    {count !== null && count > 0 && (
+                      <span
+                        className={`text-xs font-mono tabular-nums ${
+                          item.id === 'gate'
+                            ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                            : active
+                            ? 'text-sky-700 dark:text-cyan-300'
+                            : 'text-slate-400 dark:text-slate-500'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Account Footer */}
-        <div className="p-4 border-t border-slate-200 dark:border-sky-400/15 space-y-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="p-4 border-t border-slate-200/80 dark:border-cyan-400/15 space-y-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             {user.photoURL ? (
               <img
                 src={user.photoURL}
                 alt={user.displayName || 'Boss avatar'}
                 referrerPolicy="no-referrer"
-                className="w-8 h-8 rounded-full object-cover shrink-0 border border-slate-200 dark:border-sky-400/30"
+                className="w-8 h-8 rounded-full object-cover shrink-0 border border-slate-200 dark:border-cyan-400/30"
               />
             ) : (
-              <div className="w-8 h-8 rounded-full bg-sky-600 text-white text-xs font-semibold flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-full bg-sky-600 dark:bg-cyan-500 text-white dark:text-slate-950 text-xs font-semibold flex items-center justify-center shrink-0">
                 B
               </div>
             )}
@@ -1468,7 +1614,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsDark((d) => !d)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-lg transition-colors whitespace-nowrap"
             >
               {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               <span>{isDark ? 'Light' : 'Dark'}</span>
@@ -1477,7 +1623,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
@@ -1495,19 +1641,22 @@ export default function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setMobileMenuOpen(false)}
-              className="fixed inset-0 bg-slate-950/50"
+              className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
             />
             <motion.aside
               initial={{ x: -280 }}
               animate={{ x: 0 }}
               exit={{ x: -280 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="relative w-64 max-w-[80vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col z-10"
+              className="relative w-64 max-w-[80vw] bg-white dark:bg-[#050B16] border-r border-slate-200 dark:border-cyan-400/20 flex flex-col z-10"
             >
-              <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
-                <span className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  Kairo
-                </span>
+              <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 dark:border-cyan-400/15">
+                <div className="flex items-center gap-2">
+                  <KairoCoreEmblem size="sm" active={isSyncing} />
+                  <span className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                    Helios
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
@@ -1517,38 +1666,52 @@ export default function App() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <nav className="flex-1 p-3 space-y-1">
-                {NAV_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeNav === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveNav(item.id);
-                        setMobileMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                        active
-                          ? 'bg-sky-50 dark:bg-sky-400/15 text-sky-700 dark:text-sky-300'
-                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <span className="flex items-center gap-3">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span>{item.label}</span>
-                      </span>
-                      {item.id === 'gate' && dueGateRevisionsCount > 0 && (
-                        <span className="text-xs font-mono tabular-nums text-amber-600 dark:text-amber-400 font-semibold">
-                          {dueGateRevisionsCount}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+              <nav className="flex-1 p-3 space-y-4 overflow-y-auto">
+                {NAV_GROUPS.map((group) => (
+                  <div key={group.heading} className="space-y-1">
+                    <p className="px-3 pb-0.5 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                      {group.heading}
+                    </p>
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeNav === item.id;
+                      const count = getNavCount(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveNav(item.id);
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                            active
+                              ? 'bg-sky-50 dark:bg-cyan-400/15 text-sky-700 dark:text-cyan-200'
+                              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                          }`}
+                        >
+                          <span className="flex items-center gap-3">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span>{item.label}</span>
+                          </span>
+                          {count !== null && count > 0 && (
+                            <span
+                              className={`text-xs font-mono tabular-nums ${
+                                item.id === 'gate'
+                                  ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                                  : 'text-slate-400 dark:text-slate-500'
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
               </nav>
-              <div className="p-4 border-t border-slate-200 dark:border-sky-400/15 space-y-3">
+              <div className="p-4 border-t border-slate-200 dark:border-cyan-400/15 space-y-3">
                 <PWAInstallButton />
                 <div className="flex items-center justify-between">
                   <button
@@ -1562,7 +1725,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-red-600 dark:text-red-400"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign Out</span>
@@ -1575,9 +1738,9 @@ export default function App() {
       </AnimatePresence>
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-62 flex flex-col min-w-0">
         {/* Contextual Top Bar */}
-        <header className="sticky top-0 z-30 h-14 lg:h-16 border-b border-slate-200 dark:border-sky-400/15 bg-white/90 dark:bg-[#060B14]/85 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-14 lg:h-16 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/88 dark:bg-[#040812]/82 backdrop-blur-xl px-4 sm:px-8 flex items-center justify-between gap-4 relative">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -1589,10 +1752,10 @@ export default function App() {
             </button>
 
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 dark:text-sky-300/60 hidden sm:inline whitespace-nowrap">
-                Kairo
+              <span className="text-slate-400 dark:text-cyan-300/60 hidden sm:inline whitespace-nowrap">
+                Helios
               </span>
-              <span className="text-slate-300 dark:text-sky-400/30 hidden sm:inline">/</span>
+              <span className="text-slate-300 dark:text-cyan-400/30 hidden sm:inline">/</span>
               <span className="font-medium text-slate-900 dark:text-white truncate">
                 {activeTitle}
               </span>
@@ -1614,7 +1777,7 @@ export default function App() {
                 type="button"
                 onClick={() => void handleReconnectGoogleSync()}
                 disabled={isReconnectingSync}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
               >
                 <Link2 className="w-3.5 h-3.5" />
                 <span>{isReconnectingSync ? 'Reconnecting...' : 'Reconnect Google Sync'}</span>
@@ -1624,13 +1787,14 @@ export default function App() {
                 type="button"
                 onClick={() => void syncWorkspace(undefined, false)}
                 disabled={isSyncing}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950 text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
                 <span>{isSyncing ? 'Syncing...' : 'Sync Workspace'}</span>
               </button>
             )}
           </div>
+          <div className="hud-accent-line absolute inset-x-0 bottom-0 h-px pointer-events-none opacity-60 dark:opacity-100" />
         </header>
 
         {/* Main Viewport */}
@@ -1781,6 +1945,10 @@ export default function App() {
               isLoadingDrill={isLoadingGateDrill}
               drillError={gateDrillError}
               onUpdateTopicStatus={handleUpdateGateTopicStatus}
+              onToggleTopicCompleted={handleToggleGateTopicCompleted}
+              onToggleSubtopic={handleToggleGateSubtopic}
+              onSetAllSubtopics={handleSetAllGateSubtopics}
+              onUpdateTopicNotes={handleUpdateGateTopicNotes}
               onMarkTopicRevised={handleMarkGateTopicRevised}
               onLoadDailyDrill={(force) => void handleLoadGateDailyDrill(Boolean(force))}
               onAddMistake={handleAddGateMistake}

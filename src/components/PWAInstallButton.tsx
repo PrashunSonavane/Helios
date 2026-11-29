@@ -36,7 +36,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
   };
 
   const buttonLabel = isInstallable
-    ? 'Install Kairo App'
+    ? 'Install Helios App'
     : isIOS
     ? 'Install on iPhone'
     : 'Install on Phone';
@@ -82,7 +82,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
                     id="pwa-guide-title"
                     className="font-display text-base font-semibold text-slate-900 dark:text-white"
                   >
-                    Install Kairo on Your Phone, Boss
+                    Install Helios on Your Phone, Boss
                   </h3>
                 </div>
                 <button
@@ -97,7 +97,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
 
               <div className="p-6 space-y-4 text-sm text-slate-600 dark:text-slate-300">
                 <p className="leading-relaxed">
-                  Kairo is a full Progressive Web App. Open your deployed Kairo link in your
+                  Helios is a full Progressive Web App. Open your deployed Helios link in your
                   phone&apos;s browser and add it to your Home Screen to launch it full-screen like
                   a native app:
                 </p>
@@ -108,9 +108,9 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
                       Android (Chrome / Edge)
                     </p>
                     <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      1. Open Kairo in Chrome on your phone.
+                      1. Open Helios in Chrome on your phone.
                       <br />
-                      2. Tap the <strong>Install Kairo App</strong> button or menu (⋮) →{' '}
+                      2. Tap the <strong>Install Helios App</strong> button or menu (⋮) →{' '}
                       <strong>Add to Home screen / Install app</strong>.
                     </p>
                   </div>
@@ -120,7 +120,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
                       iPhone / iPad (Safari)
                     </p>
                     <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      1. Open Kairo in Safari on your iPhone.
+                      1. Open Helios in Safari on your iPhone.
                       <br />
                       2. Tap the <strong>Share</strong> icon in Safari&apos;s bottom bar.
                       <br />

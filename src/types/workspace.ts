@@ -228,12 +228,16 @@ export interface GateTopicDef {
   track: GateTrack;
   weightageTag: string;
   subtopics: string;
+  subtopicsList: string[];
 }
 
 export interface GateTopicProgress {
   topicId: string;
   status: GateTopicStatus;
   revisionStage: number; // 0 = none, 1 = +3d, 2 = +7d, 3 = +21d
+  completed?: boolean;
+  completedSubtopics?: string[];
+  notes?: string;
   nextRevisionIso?: string; // YYYY-MM-DD
   lastStudiedIso?: string;
 }

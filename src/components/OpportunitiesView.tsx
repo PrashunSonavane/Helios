@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  Bell,
   BellRing,
   Bookmark,
   BookmarkCheck,
@@ -59,8 +58,8 @@ interface OpportunitiesViewProps {
 const CATEGORY_LABELS: Record<OpportunityCategory, string> = {
   tech_hackathon: 'Tech Hackathon',
   business_hackathon: 'Business & Case',
-  ai_ds_challenge: 'AI & DS Challenge',
-  internship: 'Internship / Fellowship',
+  ai_ds_challenge: 'AI & DS',
+  internship: 'Internship',
 };
 
 const SKILL_CHECKS_KEY = 'kairo_opp_skill_checks_v1';
@@ -221,18 +220,17 @@ export function OpportunitiesView({
 
   return (
     <div className="space-y-6">
-      {/* Header Row */}
+      {/* Clean Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white text-balance">
-            Live Opportunities Radar
+            Opportunities Radar
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Zero-cost public feeds + LinkedIn Mail extractions · Ranked for {profile.year}{' '}
-            {profile.branch}
+            Ranked for {profile.year} {profile.branch} · Public feeds + LinkedIn
             {lastFetchedIso && (
               <span className="font-mono tabular-nums text-xs text-slate-400 dark:text-slate-500 ml-2">
-                · Cached{' '}
+                · Updated{' '}
                 {new Date(lastFetchedIso).toLocaleTimeString(undefined, {
                   hour: 'numeric',
                   minute: '2-digit',
@@ -245,24 +243,28 @@ export function OpportunitiesView({
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
-            onClick={() => setShowQuickPaste((v) => !v)}
+            onClick={() => {
+              setEditingProfile(false);
+              setShowQuickPaste((v) => !v);
+            }}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
               showQuickPaste
-                ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                : 'border-slate-200 dark:border-sky-400/25 bg-white dark:bg-[#0B1221] text-slate-700 dark:text-sky-200 hover:border-sky-500'
+                ? 'border-cyan-400 bg-cyan-400/15 text-sky-700 dark:text-cyan-200'
+                : 'border-slate-200 dark:border-cyan-400/20 bg-white/90 dark:bg-[#081020]/80 text-slate-700 dark:text-slate-200 hover:border-sky-500 dark:hover:border-cyan-400/60'
             }`}
           >
             <ClipboardPaste className="w-3.5 h-3.5" />
-            <span>Quick-Paste LinkedIn Post / URL</span>
+            <span>Quick-Paste Post</span>
           </button>
 
           <button
             type="button"
             onClick={() => {
+              setShowQuickPaste(false);
               setProfileDraft(profile);
               setEditingProfile((v) => !v);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-cyan-400/20 bg-white/90 dark:bg-[#081020]/80 text-slate-700 dark:text-slate-200 hover:border-sky-500 dark:hover:border-cyan-400/60 transition-colors whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Profile</span>
@@ -280,15 +282,15 @@ export function OpportunitiesView({
               )
             }
             disabled={isLoading}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950 disabled:opacity-60 text-white transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>{isLoading ? 'Refreshing Feeds...' : 'Force Refresh'}</span>
+            <span>{isLoading ? 'Refreshing...' : 'Force Refresh'}</span>
           </button>
         </div>
       </div>
 
-      {/* Pinned Registered Event Live Countdowns Strip */}
+      {/* Compact Pinned Registered Countdowns Strip */}
       <RegisteredCountdownsStrip
         events={registeredEvents}
         syncedSourceIds={syncedSourceIds}
@@ -297,7 +299,7 @@ export function OpportunitiesView({
         onSyncToCalendar={onRequestCalendarCreate}
       />
 
-      {/* Quick-Paste LinkedIn Post / URL Extraction Drawer */}
+      {/* Quick-Paste LinkedIn Post / URL Drawer */}
       <AnimatePresence initial={false}>
         {showQuickPaste && (
           <motion.form
@@ -306,17 +308,16 @@ export function OpportunitiesView({
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             onSubmit={handleQuickPasteSubmit}
-            className="hud-panel rounded-xl border border-sky-400/35 bg-white dark:bg-[#0B1221] p-5 space-y-4"
+            className="hud-panel hud-surface rounded-xl border border-sky-400/35 dark:border-cyan-400/35 p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-sky-500" />
-                  <span>Quick-Paste LinkedIn Post or Hackathon URL</span>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Quick-Paste LinkedIn Post or Registration URL
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Copy any LinkedIn hackathon/internship post or registration link while browsing —
-                  Kairo extracts deadlines, prerequisites, and the direct link into your radar.
+                  Paste any hackathon or IIT internship post — Helios extracts deadlines,
+                  prerequisites, and the registration link automatically.
                 </p>
               </div>
               <button
@@ -328,32 +329,21 @@ export function OpportunitiesView({
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Registration / LinkedIn Post URL (optional if pasting text)
-                </label>
-                <input
-                  type="url"
-                  value={pasteUrl}
-                  onChange={(e) => setPasteUrl(e.target.value)}
-                  placeholder="https://www.linkedin.com/posts/... or https://unstop.com/..."
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  LinkedIn Post Text / Opportunity Details
-                </label>
-                <textarea
-                  rows={4}
-                  value={pasteText}
-                  onChange={(e) => setPasteText(e.target.value)}
-                  placeholder="Paste the full LinkedIn post about a hackathon, IIT summer research internship, or competition..."
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
-                />
-              </div>
+            <div className="grid grid-cols-1 gap-3">
+              <input
+                type="url"
+                value={pasteUrl}
+                onChange={(e) => setPasteUrl(e.target.value)}
+                placeholder="Registration / LinkedIn post URL (optional if pasting text)"
+                className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white focus:outline-none focus:border-cyan-400"
+              />
+              <textarea
+                rows={3}
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+                placeholder="Paste the LinkedIn post text about a hackathon, research internship, or competition..."
+                className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white focus:outline-none focus:border-cyan-400"
+              />
             </div>
 
             {pasteError && <p className="text-xs text-rose-600 dark:text-rose-400">{pasteError}</p>}
@@ -369,12 +359,10 @@ export function OpportunitiesView({
               <button
                 type="submit"
                 disabled={isExtractingPaste}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950 disabled:opacity-60 text-white transition-colors"
               >
                 <Sparkles className={`w-3.5 h-3.5 ${isExtractingPaste ? 'animate-spin' : ''}`} />
-                <span>
-                  {isExtractingPaste ? 'Extracting with Flash-Lite...' : 'Auto-Extract & Add to Radar'}
-                </span>
+                <span>{isExtractingPaste ? 'Extracting...' : 'Extract & Add to Radar'}</span>
               </button>
             </div>
           </motion.form>
@@ -390,11 +378,11 @@ export function OpportunitiesView({
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             onSubmit={handleSaveProfile}
-            className="rounded-xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1221] p-5 space-y-4"
+            className="hud-surface rounded-xl border border-slate-200/90 dark:border-cyan-400/20 p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                Student Profile for Prerequisite Matching
+                Student Profile for Matching
               </p>
               <button
                 type="button"
@@ -406,30 +394,30 @@ export function OpportunitiesView({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                   Year &amp; Degree
                 </label>
                 <input
                   type="text"
                   value={profileDraft.year}
                   onChange={(e) => setProfileDraft({ ...profileDraft, year: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Specialization / Branch
+                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  Branch
                 </label>
                 <input
                   type="text"
                   value={profileDraft.branch}
                   onChange={(e) => setProfileDraft({ ...profileDraft, branch: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  University / Institute
+                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  University
                 </label>
                 <input
                   type="text"
@@ -437,18 +425,18 @@ export function OpportunitiesView({
                   onChange={(e) =>
                     setProfileDraft({ ...profileDraft, university: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                   City
                 </label>
                 <input
                   type="text"
                   value={profileDraft.city}
                   onChange={(e) => setProfileDraft({ ...profileDraft, city: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091224] text-slate-900 dark:text-white"
                 />
               </div>
             </div>
@@ -456,15 +444,15 @@ export function OpportunitiesView({
               <button
                 type="button"
                 onClick={() => setEditingProfile(false)}
-                className="px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                className="px-3.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-400"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-medium rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 transition-colors"
+                className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 dark:bg-cyan-500 text-white dark:text-slate-950"
               >
-                Save &amp; Sync Profile
+                Save Profile
               </button>
             </div>
           </motion.form>
@@ -474,7 +462,7 @@ export function OpportunitiesView({
       {error && (
         <div
           role="alert"
-          className="p-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 flex items-center justify-between gap-3 text-sm text-red-700 dark:text-red-300"
+          className="p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 flex items-center justify-between gap-3 text-sm text-rose-700 dark:text-rose-300"
         >
           <span>{error}</span>
           <button
@@ -487,85 +475,83 @@ export function OpportunitiesView({
         </div>
       )}
 
-      {/* Filter Bar */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit max-w-full overflow-x-auto">
-          {(
-            [
-              { id: 'all', label: `All (${counts.all})` },
-              { id: 'ai_ds_challenge', label: `AI & DS (${counts.ai_ds_challenge})` },
-              { id: 'tech_hackathon', label: `Tech Hackathons (${counts.tech_hackathon})` },
-              { id: 'business_hackathon', label: `Business & Case (${counts.business_hackathon})` },
-              { id: 'internship', label: `Internships (${counts.internship})` },
-              { id: 'linkedin_email', label: `LinkedIn & Pasted (${counts.linkedin_email})` },
-              { id: 'tracked', label: `Tracked (${counts.tracked})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setCategoryFilter(tab.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                categoryFilter === tab.id
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Devpost, IIT, LinkedIn, AI/DS, Unstop, internship..."
-              className="w-full pl-10 pr-4 py-2 text-sm rounded-lg border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1221] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-600"
-            />
+      {/* Main Unified Feed Card (Filter Toolbar + List Together) */}
+      <section className="hud-surface rounded-xl border border-slate-200/90 dark:border-cyan-400/20 overflow-hidden">
+        {/* Clean Integrated Filter Toolbar */}
+        <div className="px-5 py-4 border-b border-slate-200/80 dark:border-cyan-400/15 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900/90 border border-slate-200/60 dark:border-cyan-400/15 max-w-full overflow-x-auto">
+              {(
+                [
+                  { id: 'all', label: `All (${counts.all})` },
+                  { id: 'ai_ds_challenge', label: `AI & DS (${counts.ai_ds_challenge})` },
+                  { id: 'tech_hackathon', label: `Hackathons (${counts.tech_hackathon})` },
+                  { id: 'business_hackathon', label: `Business (${counts.business_hackathon})` },
+                  { id: 'internship', label: `Internships (${counts.internship})` },
+                  { id: 'linkedin_email', label: `LinkedIn (${counts.linkedin_email})` },
+                  { id: 'tracked', label: `Alerts (${counts.tracked})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(tab.id)}
+                  className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                    categoryFilter === tab.id
+                      ? 'bg-white dark:bg-cyan-400/20 text-slate-900 dark:text-cyan-200 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setBeginnerOnly((b) => !b)}
-            className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-              beginnerOnly
-                ? 'border-sky-600 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300'
-                : 'border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1221] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Check className={`w-3.5 h-3.5 ${beginnerOnly ? 'opacity-100' : 'opacity-30'}`} />
-            <span>1st-Year Beginner Friendly</span>
-          </button>
-        </div>
-      </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search Devpost, IIT, LinkedIn, AI/DS, Unstop, internship..."
+                className="w-full pl-9 pr-3.5 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-cyan-400/15 bg-white dark:bg-[#091224] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400"
+              />
+            </div>
 
-      {/* Opportunities List */}
-      <section className="rounded-xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1221] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setBeginnerOnly((b) => !b)}
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                beginnerOnly
+                  ? 'border-sky-600 dark:border-cyan-400 bg-sky-50 dark:bg-cyan-400/15 text-sky-700 dark:text-cyan-200'
+                  : 'border-slate-200 dark:border-cyan-400/15 bg-white dark:bg-[#091224] text-slate-600 dark:text-slate-300 hover:border-cyan-400/40'
+              }`}
+            >
+              <Check className={`w-3.5 h-3.5 ${beginnerOnly ? 'opacity-100' : 'opacity-30'}`} />
+              <span>1st-Year Friendly</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Feed Rows */}
         {isLoading && opportunities.length === 0 ? (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {[0, 1, 2, 3, 4].map((idx) => (
-              <div key={idx} className="px-6 py-5 animate-pulse space-y-2.5">
-                <div className="h-4 w-2/5 bg-slate-200 dark:bg-slate-800 rounded" />
-                <div className="h-3.5 w-3/4 bg-slate-100 dark:bg-slate-800/80 rounded" />
+          <div className="divide-y divide-slate-100 dark:divide-cyan-400/10">
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="px-5 py-5 animate-pulse space-y-2.5">
+                <div className="h-3.5 w-1/3 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-4 w-2/3 bg-slate-100 dark:bg-slate-800/80 rounded" />
                 <div className="h-3 w-1/2 bg-slate-100 dark:bg-slate-800/60 rounded" />
               </div>
             ))}
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-6 py-14 text-center space-y-3">
-            <p className="text-base font-semibold text-slate-900 dark:text-white">
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">
               {opportunities.length === 0
                 ? 'Load zero-cost public hackathon & internship feeds'
                 : 'No opportunities match your filter'}
-            </p>
-            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-              {opportunities.length === 0
-                ? 'Pull live Devpost hackathons, open-source internship feeds, LinkedIn extractions, and India top-institute portals with zero AI quota cost.'
-                : 'Try clearing your search or switching back to All categories.'}
             </p>
             <button
               type="button"
@@ -578,13 +564,13 @@ export function OpportunitiesView({
                       setBeginnerOnly(false);
                     }
               }
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition-colors"
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-600 dark:bg-cyan-500 text-white dark:text-slate-950 transition-colors"
             >
-              {opportunities.length === 0 ? 'Load Live Public Feeds' : 'Reset Filters'}
+              {opportunities.length === 0 ? 'Load Live Feeds' : 'Reset Filters'}
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-sky-400/10">
+          <div className="divide-y divide-slate-100 dark:divide-cyan-400/10">
             {filtered.map((opp) => {
               const isExpanded = expandedId === opp.id;
               const isTracked = trackedIds.has(opp.id);
@@ -600,7 +586,7 @@ export function OpportunitiesView({
                 opp.prerequisites.firstYearReadiness === 'Beginner Friendly'
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : opp.prerequisites.firstYearReadiness === 'Team Recommended'
-                  ? 'text-sky-700 dark:text-sky-400'
+                  ? 'text-sky-700 dark:text-cyan-300'
                   : 'text-amber-700 dark:text-amber-400';
 
               const sourceOriginLabel =
@@ -612,13 +598,13 @@ export function OpportunitiesView({
 
               return (
                 <div key={opp.id} className="transition-colors">
-                  <div className="px-5 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-start justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-sky-400/5">
+                  <div className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-cyan-400/5">
                     <button
                       type="button"
                       onClick={() => setExpandedId(isExpanded ? null : opp.id)}
-                      className="text-left flex-1 min-w-0 space-y-1.5 focus-visible:outline-2 focus-visible:outline-sky-600 rounded"
+                      className="text-left flex-1 min-w-0 space-y-1 focus-visible:outline-2 focus-visible:outline-cyan-400 rounded"
                     >
-                      {/* Unboxed Metadata Line */}
+                      {/* Clean Unboxed Metadata Line */}
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
                           {opp.organizer}
@@ -626,36 +612,29 @@ export function OpportunitiesView({
                         <span aria-hidden="true">·</span>
                         <span>{CATEGORY_LABELS[opp.category] || opp.category}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="text-sky-700 dark:text-sky-400 font-medium">
-                          {sourceOriginLabel}
-                        </span>
+                        <span className="text-sky-700 dark:text-cyan-400">{sourceOriginLabel}</span>
                         <span aria-hidden="true">·</span>
-                        <span>{opp.locationMode}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className={`font-medium ${readinessColor}`}>
-                          {opp.prerequisites.firstYearReadiness}
-                        </span>
+                        <span className={readinessColor}>{opp.prerequisites.firstYearReadiness}</span>
                       </div>
 
                       <h3 className="text-base font-semibold text-slate-900 dark:text-white leading-snug">
                         {opp.title}
                       </h3>
 
-                      <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-3xl">
+                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 line-clamp-2 max-w-3xl">
                         {opp.summary}
                       </p>
 
-                      {/* Deadline + Key Prerequisites Inline Preview */}
-                      <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                      <div className="pt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
                         <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
-                          Deadline: {opp.deadlineDisplay}
+                          Due: {opp.deadlineDisplay}
                         </span>
                         {opp.eventDateDisplay && (
                           <>
                             <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
                               ·
                             </span>
-                            <span className="font-mono tabular-nums text-sky-700 dark:text-sky-300">
+                            <span className="font-mono tabular-nums text-sky-700 dark:text-cyan-300">
                               Event: {opp.eventDateDisplay}
                             </span>
                           </>
@@ -663,107 +642,95 @@ export function OpportunitiesView({
                         <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
                           ·
                         </span>
-                        <span className="text-slate-600 dark:text-slate-400">
-                          Prerequisites:{' '}
-                          <span className="text-slate-800 dark:text-slate-200">
-                            {opp.prerequisites.mustHaveSkills.slice(0, 3).join(', ')}
-                          </span>
+                        <span className="text-slate-500 dark:text-slate-400 truncate max-w-md">
+                          Skills: {opp.prerequisites.mustHaveSkills.slice(0, 3).join(', ')}
                         </span>
-                        {mustCount > 0 && readyCount > 0 && (
-                          <>
-                            <span
-                              aria-hidden="true"
-                              className="text-slate-300 dark:text-slate-700"
-                            >
-                              ·
-                            </span>
-                            <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
-                              {readyCount}/{mustCount} skills checked
-                            </span>
-                          </>
-                        )}
                       </div>
                     </button>
 
-                    {/* Action Controls */}
+                    {/* Streamlined Action Bar (2 clear primary buttons + tidy icon affordances) */}
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {/* Open Form / Website External Link Button */}
                       {opp.sourceUrl && (
                         <a
                           href={opp.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-sky-400/25 bg-white dark:bg-slate-900 text-slate-800 dark:text-sky-200 hover:border-sky-500 transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-cyan-400/25 bg-white dark:bg-[#091224] text-slate-800 dark:text-cyan-200 hover:border-sky-500 dark:hover:border-cyan-400 transition-colors whitespace-nowrap shrink-0"
                         >
-                          <span>Open Form / Website</span>
+                          <span>Open Form</span>
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
 
-                      {/* Mark as Registered Toggle (pins to Registered Countdowns strip) */}
                       <button
                         type="button"
                         onClick={() => onToggleRegistered(opp)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                           isRegistered
                             ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/60'
+                            : 'border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-emerald-500/60'
                         }`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{isRegistered ? 'Registered' : 'Mark as Registered'}</span>
+                        <span>{isRegistered ? 'Registered' : 'Mark Registered'}</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onToggleTrack(opp)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                          isTracked
-                            ? 'border-sky-600 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                        }`}
-                        title="Enable deadline push alerts"
-                      >
-                        {isTracked ? (
-                          <BookmarkCheck className="w-3.5 h-3.5" />
-                        ) : (
-                          <Bookmark className="w-3.5 h-3.5" />
-                        )}
-                        <span>{isTracked ? 'Alerts On' : 'Alert'}</span>
-                      </button>
-
-                      {isSynced ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 px-2 py-1.5 whitespace-nowrap shrink-0">
-                          <CalendarCheck2 className="w-3.5 h-3.5" />
-                          On Calendar
-                        </span>
-                      ) : (
+                      {/* Secondary Icon Affordances */}
+                      <div className="inline-flex items-center gap-1 pl-1">
                         <button
                           type="button"
-                          onClick={() => onRequestCalendarCreate(buildDraftFromOpportunity(opp))}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition-colors whitespace-nowrap shrink-0"
+                          onClick={() => onToggleTrack(opp)}
+                          title={isTracked ? 'Alerts enabled' : 'Enable push alert reminders'}
+                          aria-label={isTracked ? 'Disable push alerts' : 'Enable push alerts'}
+                          className={`p-1.5 rounded-lg border transition-colors ${
+                            isTracked
+                              ? 'border-sky-500 dark:border-cyan-400 bg-sky-50 dark:bg-cyan-400/15 text-sky-600 dark:text-cyan-300'
+                              : 'border-transparent text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
                         >
-                          <CalendarPlus className="w-3.5 h-3.5" />
-                          <span>Calendar</span>
+                          {isTracked ? (
+                            <BookmarkCheck className="w-4 h-4" />
+                          ) : (
+                            <Bookmark className="w-4 h-4" />
+                          )}
                         </button>
-                      )}
 
-                      <button
-                        type="button"
-                        onClick={() => setExpandedId(isExpanded ? null : opp.id)}
-                        aria-label={isExpanded ? 'Collapse prerequisites' : 'Expand prerequisites'}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                      >
-                        {isExpanded ? (
-                          <ChevronUp className="w-4 h-4" />
+                        {isSynced ? (
+                          <span
+                            title="Synced to Google Calendar"
+                            className="p-1.5 text-emerald-600 dark:text-emerald-400"
+                          >
+                            <CalendarCheck2 className="w-4 h-4" />
+                          </span>
                         ) : (
-                          <ChevronDown className="w-4 h-4" />
+                          <button
+                            type="button"
+                            onClick={() => onRequestCalendarCreate(buildDraftFromOpportunity(opp))}
+                            title="Add deadline to Google Calendar"
+                            aria-label="Add deadline to Google Calendar"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 dark:hover:text-cyan-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                          >
+                            <CalendarPlus className="w-4 h-4" />
+                          </button>
                         )}
-                      </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(isExpanded ? null : opp.id)}
+                          aria-label={isExpanded ? 'Collapse prerequisites' : 'Expand prerequisites'}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        >
+                          {isExpanded ? (
+                            <ChevronUp className="w-4 h-4" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Expanded Prerequisites & Readiness Checklist */}
+                  {/* Expandable Prerequisites & Prep Drawer */}
                   <AnimatePresence initial={false}>
                     {isExpanded && (
                       <motion.div
@@ -771,20 +738,19 @@ export function OpportunitiesView({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
                         transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                        className="px-5 sm:px-6 pb-6 pt-4 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800/80 space-y-5"
+                        className="px-5 pb-5 pt-4 bg-slate-50/70 dark:bg-[#050B16]/70 border-t border-slate-100 dark:border-cyan-400/10 space-y-4"
                       >
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          {/* Must-Have Knowledge Checklist */}
-                          <div className="space-y-2.5">
+                          <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2">
                               <p className="text-xs font-semibold text-slate-900 dark:text-white">
-                                What You Need to Know Before Participating
+                                Prerequisites Checklist
                               </p>
                               <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                                 {readyCount}/{mustCount} ready
                               </span>
                             </div>
-                            <ul className="space-y-2">
+                            <ul className="space-y-1.5">
                               {opp.prerequisites.mustHaveSkills.map((skill, idx) => {
                                 const checked = Boolean(skillChecks[`${opp.id}:${idx}`]);
                                 return (
@@ -792,13 +758,13 @@ export function OpportunitiesView({
                                     <button
                                       type="button"
                                       onClick={() => toggleSkillCheck(opp.id, idx)}
-                                      className="flex items-start gap-2.5 text-left text-sm group w-full"
+                                      className="flex items-start gap-2.5 text-left text-xs sm:text-sm group w-full"
                                     >
                                       <span
                                         className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                                           checked
                                             ? 'bg-emerald-600 border-emerald-600 text-white'
-                                            : 'border-slate-300 dark:border-slate-600 group-hover:border-sky-600'
+                                            : 'border-slate-300 dark:border-slate-600 group-hover:border-cyan-400'
                                         }`}
                                       >
                                         {checked && <Check className="w-3 h-3" />}
@@ -819,64 +785,45 @@ export function OpportunitiesView({
                             </ul>
                           </div>
 
-                          {/* Good to Know + 1st-Year Tip */}
-                          <div className="space-y-3">
-                            <div>
-                              <p className="text-xs font-semibold text-slate-900 dark:text-white mb-2">
-                                Helpful Bonus Skills
-                              </p>
-                              <ul className="space-y-1.5 text-sm text-slate-600 dark:text-slate-400">
-                                {opp.prerequisites.goodToKnow.map((bonus, idx) => (
-                                  <li key={idx} className="flex items-start gap-2">
-                                    <span className="text-slate-400 select-none">–</span>
-                                    <span>{bonus}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-
-                            <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 space-y-1 text-xs">
-                              <p className="text-slate-600 dark:text-slate-400">
-                                Eligibility:{' '}
-                                <span className="text-slate-800 dark:text-slate-200 font-medium">
-                                  {opp.eligibility}
-                                </span>
-                              </p>
-                              <p className="text-slate-600 dark:text-slate-400">
-                                Suggested prep:{' '}
-                                <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200 font-medium">
-                                  {opp.prerequisites.prepTimeHint}
-                                </span>
-                              </p>
-                              <p className="text-slate-700 dark:text-slate-300 pt-1 leading-relaxed">
-                                1st-year tip: {opp.prerequisites.quickPrepTip}
-                              </p>
+                          <div className="space-y-2.5 text-xs">
+                            <p className="font-semibold text-slate-900 dark:text-white">
+                              Details &amp; 1st-Year Strategy
+                            </p>
+                            <p className="text-slate-600 dark:text-slate-400">
+                              Eligibility:{' '}
+                              <span className="text-slate-900 dark:text-slate-200 font-medium">
+                                {opp.eligibility}
+                              </span>{' '}
+                              · Prep:{' '}
+                              <span className="font-mono text-slate-900 dark:text-slate-200">
+                                {opp.prerequisites.prepTimeHint}
+                              </span>
+                            </p>
+                            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                              {opp.prerequisites.quickPrepTip}
+                            </p>
+                            <div className="pt-2 flex flex-wrap items-center gap-4">
+                              <button
+                                type="button"
+                                onClick={() => onSendOpportunityAlert(opp)}
+                                className="inline-flex items-center gap-1.5 font-medium text-sky-600 dark:text-cyan-400 hover:underline"
+                              >
+                                <BellRing className="w-3.5 h-3.5" />
+                                <span>Send push alert now</span>
+                              </button>
+                              {opp.sourceUrl && (
+                                <a
+                                  href={opp.sourceUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 hover:text-cyan-300"
+                                >
+                                  <span>Open Official Website</span>
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
                             </div>
                           </div>
-                        </div>
-
-                        {/* Footer Actions inside Expanded Drawer */}
-                        <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                          <button
-                            type="button"
-                            onClick={() => onSendOpportunityAlert(opp)}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline"
-                          >
-                            <BellRing className="w-3.5 h-3.5" />
-                            <span>Send push alert with prerequisites now</span>
-                          </button>
-
-                          {opp.sourceUrl && (
-                            <a
-                              href={opp.sourceUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400"
-                            >
-                              <span>Open Form / Official Website</span>
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
-                          )}
                         </div>
                       </motion.div>
                     )}
@@ -888,38 +835,27 @@ export function OpportunitiesView({
         )}
       </section>
 
-      {/* Public Zero-Cost Feed Sources */}
+      {/* Quiet Zero-Cost Feed Sources Footer */}
       {groundingSources.length > 0 && (
-        <section className="rounded-xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1221] p-5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-3">
-            <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-            <span>Zero-Cost Live Public Feeds</span>
-          </div>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
-            {groundingSources.map((src) => (
-              <a
-                key={src.uri}
-                href={src.uri}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:underline max-w-[260px]"
-              >
-                <span className="truncate">{src.title}</span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
-              </a>
-            ))}
-          </div>
-        </section>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400 px-1">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+            <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
+            Live Public Feeds:
+          </span>
+          {groundingSources.map((src) => (
+            <a
+              key={src.uri}
+              href={src.uri}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:text-sky-600 dark:hover:text-cyan-300 hover:underline"
+            >
+              <span>{src.title}</span>
+              <ExternalLink className="w-3 h-3 shrink-0" />
+            </a>
+          ))}
+        </div>
       )}
-
-      {/* Subtle Reminder Note */}
-      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <Bell className="w-3.5 h-3.5 shrink-0" />
-        <span>
-          Mark any event as Registered to pin live countdowns at the top of Kairo and sync to Google
-          Calendar in one click.
-        </span>
-      </div>
     </div>
   );
 }
