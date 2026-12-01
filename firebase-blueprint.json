@@ -110,6 +110,375 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "year", "branch", "university", "city", "interests", "updatedAt"]
+    },
+    "HeliosPreferences": {
+      "title": "HeliosPreferences",
+      "description": "Per-module active/paused states, priority weights, and explicit AI data access permissions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "modules": { "type": "object" },
+        "defaultFocusWindowMinutes": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "modules", "defaultFocusWindowMinutes", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Completed timestamp-verified Focus / Pomodoro session linked optionally to an assignment or GATE chapter.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startedAtIso": { "type": "string", "maxLength": 40 },
+        "completedAtIso": { "type": "string", "maxLength": 40 },
+        "durationMinutes": { "type": "number" },
+        "targetKind": {
+          "type": "string",
+          "enum": ["untethered", "assignment", "gate", "custom"],
+          "maxLength": 24
+        },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetLabel": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "dateKey": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "id",
+        "startedAtIso",
+        "completedAtIso",
+        "durationMinutes",
+        "targetKind",
+        "targetLabel",
+        "dateKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuickTask": {
+      "title": "QuickTask",
+      "description": "Manual academic study task created via Universal Quick Capture (kept distinct from synced Classroom assignments).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "courseName": { "type": "string", "maxLength": 120 },
+        "dueDateIso": { "type": "string", "maxLength": 40 },
+        "hasDueTime": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "id", "title", "courseName", "hasDueTime", "completed", "createdAt", "updatedAt"]
+    },
+    "Workout": {
+      "title": "Workout",
+      "description": "Format-adaptive strength, cardio, or bodyweight/mobility workout log persisted per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateIso": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "primaryFormat": { "type": "string", "enum": ["strength", "cardio", "bodyweight"], "maxLength": 24 },
+        "durationMinutes": { "type": "number" },
+        "exercises": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "id", "dateIso", "title", "primaryFormat", "durationMinutes", "exercises", "createdAt", "updatedAt"]
+    },
+    "WorkoutTemplate": {
+      "title": "WorkoutTemplate",
+      "description": "User-saved reusable workout template.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "primaryFormat": { "type": "string", "enum": ["strength", "cardio", "bodyweight"], "maxLength": 24 },
+        "defaultDurationMinutes": { "type": "number" },
+        "exercises": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "id", "name", "primaryFormat", "defaultDurationMinutes", "exercises", "createdAt", "updatedAt"]
+    },
+    "BodyMeasurement": {
+      "title": "BodyMeasurement",
+      "description": "Optional canonical metric weight/height/waist screening log entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateIso": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "weightKg": { "type": "number" },
+        "heightCm": { "type": "number" },
+        "waistCm": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "id", "dateIso", "weightKg", "heightCm", "createdAt", "updatedAt"]
+    },
+    "FinanceTransaction": {
+      "title": "FinanceTransaction",
+      "description": "Personal expense or income ledger entry persisted per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["expense", "income"], "maxLength": 16 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "dateIso": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "description": { "type": "string", "maxLength": 240 },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["UPI", "Cash", "Card", "Bank Transfer", "Other"],
+          "maxLength": 32
+        },
+        "merchant": { "type": "string", "maxLength": 100 },
+        "tags": { "type": "array" },
+        "isRecurring": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "id", "amount", "type", "category", "dateIso", "isRecurring", "createdAt", "updatedAt"]
+    },
+    "FinanceBudgets": {
+      "title": "FinanceBudgets",
+      "description": "Per-user monthly budget, optional category caps, warning threshold, and display currency.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "monthlyBudget": { "type": "number" },
+        "categoryBudgets": { "type": "object" },
+        "warningThresholdPct": { "type": "number" },
+        "currencySymbol": { "type": "string", "enum": ["₹", "$", "€", "£"], "maxLength": 4 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "monthlyBudget", "categoryBudgets", "warningThresholdPct", "currencySymbol", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Cross-domain goal or habit with auto-linked deterministic tracking, milestone checklists, or manual count.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "domain": {
+          "type": "string",
+          "enum": ["academics", "gate", "fitness", "finance", "focus", "opportunities", "chess", "reading", "personal"],
+          "maxLength": 24
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "completed", "archived"],
+          "maxLength": 20
+        },
+        "cadence": {
+          "type": "string",
+          "enum": ["weekly", "monthly", "deadline", "ongoing"],
+          "maxLength": 20
+        },
+        "trackingMode": {
+          "type": "string",
+          "enum": ["auto_linked", "milestones", "manual_count"],
+          "maxLength": 20
+        },
+        "autoMetric": {
+          "type": "string",
+          "enum": [
+            "workouts_weekly",
+            "workouts_monthly",
+            "focus_sessions_weekly",
+            "focus_sessions_monthly",
+            "focus_minutes_weekly",
+            "gate_chapters_completed",
+            "gate_subtopics_completed",
+            "finance_monthly_spend_cap",
+            "academic_tasks_completed",
+            "registered_events_count",
+            "chess_games_played",
+            "chess_rapid_rating",
+            "books_completed",
+            "pages_read"
+          ],
+          "maxLength": 40
+        },
+        "targetValue": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "targetDateIso": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "milestones": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "id",
+        "title",
+        "domain",
+        "status",
+        "cadence",
+        "trackingMode",
+        "targetValue",
+        "currentValue",
+        "unit",
+        "milestones",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChessProfile": {
+      "title": "ChessProfile",
+      "description": "Connected public Chess.com player profile metadata and cached rating snapshots.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatarUrl": { "type": "string", "maxLength": 300 },
+        "title": { "type": "string", "maxLength": 16 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "profileUrl": { "type": "string", "maxLength": 240 },
+        "lastSyncedAtIso": { "type": "string", "maxLength": 40 },
+        "ratings": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "ratings", "updatedAt"]
+    },
+    "ChessGame": {
+      "title": "ChessGame",
+      "description": "Synced Chess.com game, imported PGN game, or Quick Capture chess activity log with optional engine analysis summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "source": { "type": "string", "enum": ["chess_com", "pgn_import", "quick_log"], "maxLength": 20 },
+        "url": { "type": "string", "maxLength": 300 },
+        "playedAtIso": { "type": "string", "maxLength": 40 },
+        "dateIso": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "timeClass": { "type": "string", "enum": ["rapid", "blitz", "bullet", "daily", "classical", "other"], "maxLength": 20 },
+        "timeControl": { "type": "string", "maxLength": 32 },
+        "rated": { "type": "boolean" },
+        "userColor": { "type": "string", "enum": ["white", "black"], "maxLength": 10 },
+        "whitePlayer": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "blackPlayer": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "whiteRating": { "type": "number" },
+        "blackRating": { "type": "number" },
+        "result": { "type": "string", "enum": ["win", "loss", "draw"], "maxLength": 10 },
+        "termination": { "type": "string", "maxLength": 80 },
+        "eco": { "type": "string", "maxLength": 10 },
+        "openingName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "pgn": { "type": "string", "maxLength": 16000 },
+        "moveCount": { "type": "number" },
+        "gameCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "analysisSummary": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "id",
+        "source",
+        "playedAtIso",
+        "dateIso",
+        "timeClass",
+        "rated",
+        "userColor",
+        "whitePlayer",
+        "blackPlayer",
+        "result",
+        "openingName",
+        "pgn",
+        "moveCount",
+        "gameCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "User-owned reading library book record with progress, status, dates, rating, and reading notes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "coverUrl": { "type": "string", "maxLength": 500 },
+        "isbn": { "type": "string", "maxLength": 32 },
+        "categories": { "type": "array" },
+        "totalPages": { "type": "number" },
+        "currentPage": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["want_to_read", "reading", "completed", "paused", "abandoned"],
+          "maxLength": 20
+        },
+        "startedDateIso": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "completedDateIso": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "rating": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "id",
+        "title",
+        "author",
+        "totalPages",
+        "currentPage",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Private user-owned daily reflection entry with optional mood, prompts, tags, and autosave timestamps.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateIso": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "mood": {
+          "type": "string",
+          "enum": ["calm", "focused", "energized", "grateful", "reflective", "tired", "stressed"],
+          "maxLength": 20
+        },
+        "highlight": { "type": "string", "maxLength": 600 },
+        "gratitude": { "type": "string", "maxLength": 600 },
+        "challenge": { "type": "string", "maxLength": 600 },
+        "tags": { "type": "array" },
+        "wordCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "id",
+        "dateIso",
+        "title",
+        "content",
+        "tags",
+        "wordCount",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -133,9 +502,61 @@
       "schema": { "$ref": "#/entities/CustomOpportunity" },
       "description": "Per-user Quick-Paste LinkedIn extracted opportunities."
     },
-    "/users/{userId}/profile/{docId}": {
+    "/users/{userId}/profile/settings": {
       "schema": { "$ref": "#/entities/UserSettings" },
       "description": "Per-user student academic profile settings."
+    },
+    "/users/{userId}/profile/helios": {
+      "schema": { "$ref": "#/entities/HeliosPreferences" },
+      "description": "Per-user Helios AI permissions, module pause states, and priority weights."
+    },
+    "/users/{userId}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Per-user completed Focus & Pomodoro session logs."
+    },
+    "/users/{userId}/quickTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/QuickTask" },
+      "description": "Per-user manual academic tasks captured via Quick Capture."
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/Workout" },
+      "description": "Per-user strength, cardio, and bodyweight workout logs."
+    },
+    "/users/{userId}/workoutTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/WorkoutTemplate" },
+      "description": "Per-user reusable custom workout templates."
+    },
+    "/users/{userId}/bodyMeasurements/{entryId}": {
+      "schema": { "$ref": "#/entities/BodyMeasurement" },
+      "description": "Per-user optional weight, height, and waist measurement logs for BMI screening."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/FinanceTransaction" },
+      "description": "Per-user personal expense and income transaction ledger entries."
+    },
+    "/users/{userId}/profile/financeBudgets": {
+      "schema": { "$ref": "#/entities/FinanceBudgets" },
+      "description": "Per-user overall monthly budget, category caps, warning threshold, and currency preference."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "Per-user unified cross-domain goals and guilt-free habit trackers."
+    },
+    "/users/{userId}/profile/chess": {
+      "schema": { "$ref": "#/entities/ChessProfile" },
+      "description": "Per-user connected Chess.com public username metadata and cached rating snapshots."
+    },
+    "/users/{userId}/chessGames/{gameId}": {
+      "schema": { "$ref": "#/entities/ChessGame" },
+      "description": "Per-user synced Chess.com games, imported PGNs, quick chess logs, and deterministic engine analysis summaries."
+    },
+    "/users/{userId}/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Per-user Reading Library books, page progress, ratings, and notes."
+    },
+    "/users/{userId}/journal/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Per-user Private Journal daily reflection entries (strictly owner-only)."
     }
   }
 }

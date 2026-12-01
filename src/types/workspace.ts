@@ -1,9 +1,16 @@
 export type NavSection =
   | 'overview'
+  | 'insights'
   | 'assignments'
   | 'inbox'
   | 'opportunities'
   | 'gate'
+  | 'goals'
+  | 'fitness'
+  | 'finance'
+  | 'chess'
+  | 'library'
+  | 'journal'
   | 'calendar'
   | 'alerts';
 

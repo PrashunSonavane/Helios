@@ -1,14 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   CalendarCheck2,
+  CalendarClock,
   CalendarPlus,
+  Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   ExternalLink,
+  Info,
   Mail,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
   Square,
+  Trash2,
   Volume2,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -24,6 +33,9 @@ import type {
   Opportunity,
   RegisteredEvent,
 } from '../types/workspace';
+import type { ContextAuditTrail, ContextExclusionReason } from '../types/helios';
+import type { QuickAcademicTask, StudyBlockProposal } from '../types/focus';
+import type { useFocusTimer } from '../hooks/useFocusTimer';
 import {
   buildDraftFromAssignment,
   buildDraftFromEmailAnalysis,
@@ -34,13 +46,21 @@ import {
   getAssignmentUrgency,
   isAssignmentDone,
 } from '../lib/dateUtils';
+import {
+  buildStudyProposalFromAssignment,
+  buildStudyProposalFromBriefingItem,
+  buildStudyProposalFromGateTopic,
+  buildStudyProposalFromQuickTask,
+} from '../lib/studyPlanner';
 import { getTopicsDueForRevision } from '../data/gateSyllabus';
+import { sanitizeAiErrorMessage } from '../lib/aiClient';
 import { FocusTimerCard } from './FocusTimerCard';
 import { KairoCoreEmblem } from './KairoCoreEmblem';
 import { RegisteredCountdownsStrip } from './RegisteredCountdownsStrip';
 
 interface OverviewViewProps {
   assignments: Assignment[];
+  quickTasks: QuickAcademicTask[];
   emails: ClassroomEmail[];
   emailAnalyses: Record<string, EmailAnalysis>;
   calendarEvents: CalendarEventItem[];
@@ -50,24 +70,38 @@ interface OverviewViewProps {
   trackedOpportunityIds: Set<string>;
   syncedSourceIds: Set<string>;
   briefing: DailyBriefing | null;
+  briefingAudit: ContextAuditTrail;
+  briefingHasApprovedData: boolean;
   isLoadingBriefing: boolean;
   briefingError: string | null;
   isLoadingWorkspace: boolean;
-  soundEnabled: boolean;
+  focus: ReturnType<typeof useFocusTimer>;
   onRefreshBriefing: () => void;
+  onOpenControls: () => void;
   onNavigate: (section: NavSection) => void;
   onRequestCalendarCreate: (draft: CalendarDraft) => void;
+  onPlanStudyBlock: (proposal: StudyBlockProposal) => void;
+  onToggleQuickTask: (id: string) => void;
+  onDeleteQuickTask: (id: string) => void;
   onAddCustomRegisteredEvent: (ev: Omit<RegisteredEvent, 'id' | 'isCustom'>) => void;
   onRemoveRegisteredEvent: (eventId: string) => void;
   onMarkGateTopicRevised: (topicId: string) => void;
-  onSprintComplete: (minutes: number) => void;
 }
+
+const EXCLUSION_LABELS: Record<ContextExclusionReason, string> = {
+  paused: 'Paused',
+  ai_disabled: 'AI off',
+  no_data: 'No data',
+  not_relevant: 'Not needed',
+  upcoming_module: 'Upcoming',
+};
 
 type QueueTab = 'deadlines' | 'mail_dates' | 'gate_revisions';
 type SideFeedTab = 'calendar' | 'radar';
 
 export function OverviewView({
   assignments,
+  quickTasks,
   emails,
   emailAnalyses,
   calendarEvents,
@@ -77,20 +111,26 @@ export function OverviewView({
   trackedOpportunityIds,
   syncedSourceIds,
   briefing,
+  briefingAudit,
+  briefingHasApprovedData,
   isLoadingBriefing,
   briefingError,
   isLoadingWorkspace,
-  soundEnabled,
+  focus,
   onRefreshBriefing,
+  onOpenControls,
   onNavigate,
   onRequestCalendarCreate,
+  onPlanStudyBlock,
+  onToggleQuickTask,
+  onDeleteQuickTask,
   onAddCustomRegisteredEvent,
   onRemoveRegisteredEvent,
   onMarkGateTopicRevised,
-  onSprintComplete,
 }: OverviewViewProps) {
   const [clock, setClock] = useState(() => new Date());
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [showWhyBriefing, setShowWhyBriefing] = useState(false);
   const [queueTab, setQueueTab] = useState<QueueTab>('deadlines');
   const [sideTab, setSideTab] = useState<SideFeedTab>('calendar');
 
@@ -128,6 +168,11 @@ export function OverviewView({
   const upcomingTimeline = pendingAssignments
     .filter((a) => Boolean(a.dueDateIso))
     .slice(0, 6);
+
+  const pendingQuickTasks = useMemo(
+    () => quickTasks.filter((t) => !t.completed).slice(0, 6),
+    [quickTasks]
+  );
 
   const dueGateRevisions = useMemo(
     () => getTopicsDueForRevision(gateTopicProgress),
@@ -206,25 +251,25 @@ export function OverviewView({
               type="button"
               onClick={handleToggleVoiceBrief}
               className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                isSpeaking
-                  ? 'border-cyan-400 bg-cyan-400/15 text-sky-700 dark:text-cyan-200'
-                  : 'border-slate-200 dark:border-cyan-400/20 bg-white/90 dark:bg-[#081020]/80 text-slate-700 dark:text-slate-200 hover:border-sky-500 dark:hover:border-cyan-400/60'
-              }`}
-            >
-              {isSpeaking ? (
-                <Square className="w-3.5 h-3.5" />
-              ) : (
-                <Volume2 className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
-              )}
-              <span>{isSpeaking ? 'Stop Audio' : 'Read Briefing'}</span>
-            </button>
-          )}
+                  isSpeaking
+                    ? 'border-cyan-400 bg-cyan-400/15 text-sky-700 dark:text-cyan-200'
+                    : 'border-slate-200 dark:border-sky-400/20 bg-white/90 dark:bg-[#10192B]/90 text-slate-700 dark:text-slate-200 hover:border-sky-500 dark:hover:border-sky-400/50'
+                }`}
+              >
+                {isSpeaking ? (
+                  <Square className="w-3.5 h-3.5" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-sky-600 dark:text-cyan-400" />
+                )}
+                <span>{isSpeaking ? 'Stop Audio' : 'Read Briefing'}</span>
+              </button>
+            )}
 
           <button
             type="button"
             onClick={onRefreshBriefing}
-            disabled={isLoadingBriefing || isLoadingWorkspace}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-cyan-400/20 bg-white/90 dark:bg-[#081020]/80 text-slate-700 dark:text-slate-200 hover:border-sky-500 dark:hover:border-cyan-400/60 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            disabled={isLoadingBriefing || isLoadingWorkspace || !briefingHasApprovedData}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-sky-400/20 bg-white/90 dark:bg-[#10192B]/90 text-slate-700 dark:text-slate-200 hover:border-sky-500 dark:hover:border-sky-400/50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBriefing ? 'animate-spin' : ''}`} />
             <span>{isLoadingBriefing ? 'Updating...' : 'Refresh Brief'}</span>
@@ -317,14 +362,131 @@ export function OverviewView({
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="hud-panel hud-surface rounded-xl border border-slate-200/90 dark:border-cyan-400/20 p-6"
           >
-            <div className="flex items-center justify-between gap-4 mb-3">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                Daily Briefing
-              </h2>
-              <span className="text-xs font-mono text-slate-400 dark:text-cyan-300/70">
-                Cached · 6h cycle
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-2.5">
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                  Daily Briefing
+                </h2>
+                <span className="text-[11px] font-mono text-slate-400 dark:text-slate-400">
+                  Cached · 6h
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowWhyBriefing((prev) => !prev)}
+                  aria-expanded={showWhyBriefing}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                    showWhyBriefing
+                      ? 'border-sky-400/50 bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-200'
+                      : 'border-slate-200 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Info className="w-3 h-3" />
+                  <span>Why am I seeing this?</span>
+                  {showWhyBriefing ? (
+                    <ChevronUp className="w-3 h-3" />
+                  ) : (
+                    <ChevronDown className="w-3 h-3" />
+                  )}
+                </button>
+              </div>
             </div>
+
+            {showWhyBriefing && (
+              <div className="mb-4 rounded-lg border border-slate-200/90 dark:border-sky-400/18 bg-slate-50/90 dark:bg-[#0B111E]/90 p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200">
+                    <ShieldCheck className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                    <span>Selective AI Context Manifest</span>
+                  </div>
+                  <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                    Focus window: {briefingAudit.availableMinutes}m
+                  </span>
+                </div>
+
+                {briefingAudit.activeSignals.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Active deterministic signals
+                    </p>
+                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                      {briefingAudit.activeSignals.join(' · ')}
+                    </p>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                      Included in briefing ({briefingAudit.included.length})
+                    </p>
+                    {briefingAudit.included.length === 0 ? (
+                      <p className="text-slate-500 dark:text-slate-400">
+                        No approved live data slices right now.
+                      </p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {briefingAudit.included.map((slice) => (
+                          <li
+                            key={slice.moduleId}
+                            className="rounded-md border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#10192B]/80 px-2.5 py-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-medium text-slate-900 dark:text-slate-100">
+                                {slice.label}
+                              </span>
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-sky-600 dark:text-sky-300">
+                                {slice.priority} · {slice.itemCount}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              {slice.summary}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Excluded / Protected ({briefingAudit.excluded.length})
+                    </p>
+                    <ul className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                      {briefingAudit.excluded.map((slice) => (
+                        <li
+                          key={slice.moduleId}
+                          className="flex items-center justify-between gap-2 py-1 border-b border-slate-200/60 dark:border-slate-800/70 last:border-b-0"
+                        >
+                          <span className="text-slate-700 dark:text-slate-300 truncate">
+                            {slice.label}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+                            {EXCLUSION_LABELS[slice.reason]}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Helios only shares active, permission-approved modules with AI.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenControls}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline"
+                  >
+                    <SlidersHorizontal className="w-3 h-3" />
+                    <span>Adjust AI &amp; Priorities</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {isLoadingBriefing ? (
               <div className="space-y-3 animate-pulse py-2">
@@ -332,8 +494,51 @@ export function OverviewView({
                 <div className="h-4 w-full rounded bg-slate-100 dark:bg-slate-800/80" />
                 <div className="h-4 w-5/6 rounded bg-slate-100 dark:bg-slate-800/80" />
               </div>
+            ) : !briefingHasApprovedData ? (
+              <div className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  Briefing is standing by per your AI privacy or pause settings—no data is being
+                  sent to AI while active briefing modules are paused or restricted.
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenControls}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-sky-400/25 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/10 whitespace-nowrap shrink-0 self-start sm:self-auto"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Open AI &amp; Priorities</span>
+                </button>
+              </div>
             ) : briefingError ? (
-              <p className="text-sm text-rose-600 dark:text-rose-400">{briefingError}</p>
+              <div
+                role="status"
+                className="rounded-lg border border-amber-500/25 bg-amber-500/5 dark:bg-amber-500/8 p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                      AI Briefing Temporarily Unavailable
+                    </p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {sanitizeAiErrorMessage(briefingError)}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Your Classroom deadlines, GATE revisions, and Registered Countdowns below
+                      remain live.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRefreshBriefing}
+                  disabled={isLoadingBriefing}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-sky-400/25 bg-white dark:bg-[#10192B] text-slate-700 dark:text-slate-200 hover:border-sky-400/50 transition-colors whitespace-nowrap shrink-0 self-start"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Retry Brief</span>
+                </button>
+              </div>
             ) : briefing ? (
               <div className="space-y-4">
                 <div>
@@ -363,9 +568,23 @@ export function OverviewView({
                             {item.reason}
                           </p>
                         </div>
-                        <span className="text-xs font-mono tabular-nums text-sky-700 dark:text-cyan-300 pl-7 sm:pl-0 whitespace-nowrap shrink-0">
-                          {item.suggestedBlock}
-                        </span>
+                        <div className="flex items-center gap-2 pl-7 sm:pl-0 shrink-0">
+                          <span className="text-xs font-mono tabular-nums text-sky-700 dark:text-cyan-300 whitespace-nowrap">
+                            {item.suggestedBlock}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPlanStudyBlock(
+                                buildStudyProposalFromBriefingItem(item, calendarEvents)
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-sky-400/25 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/15 transition-colors whitespace-nowrap"
+                          >
+                            <CalendarClock className="w-3 h-3" />
+                            <span>Plan Block</span>
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -379,8 +598,8 @@ export function OverviewView({
               </div>
             ) : (
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Standing by, Boss. Click Refresh Brief above to compile today’s priorities from
-                Classroom and Calendar.
+                Standing by, Boss. Click Refresh Brief above to compile today’s priorities from your
+                permission-approved modules.
               </p>
             )}
           </motion.section>
@@ -399,7 +618,7 @@ export function OverviewView({
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  Deadlines ({upcomingTimeline.length})
+                  Deadlines ({upcomingTimeline.length + pendingQuickTasks.length})
                 </button>
                 <button
                   type="button"
@@ -460,13 +679,13 @@ export function OverviewView({
                       </div>
                     ))}
                   </div>
-                ) : upcomingTimeline.length === 0 ? (
+                ) : upcomingTimeline.length === 0 && pendingQuickTasks.length === 0 ? (
                   <div className="px-6 py-10 text-center">
                     <p className="text-sm font-medium text-slate-900 dark:text-white">
                       No pending Classroom deadlines right now, Boss.
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      Clean window for GATE CS &amp; DA reps or exploring hackathons.
+                      Clean window for GATE CS &amp; DA reps, or press Cmd/Ctrl + K to quick-capture a task.
                     </p>
                   </div>
                 ) : (
@@ -516,7 +735,20 @@ export function OverviewView({
                             </div>
                           </div>
 
-                          <div className="shrink-0">
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onPlanStudyBlock(
+                                  buildStudyProposalFromAssignment(assignment, calendarEvents)
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-sky-200 dark:border-sky-400/25 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/15 transition-colors whitespace-nowrap shrink-0"
+                            >
+                              <CalendarClock className="w-3.5 h-3.5" />
+                              <span>Plan Block</span>
+                            </button>
+
                             {isSynced ? (
                               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                                 <CalendarCheck2 className="w-3.5 h-3.5" />
@@ -538,6 +770,62 @@ export function OverviewView({
                         </div>
                       );
                     })}
+
+                    {pendingQuickTasks.map((task) => (
+                      <div
+                        key={task.id}
+                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/40 dark:bg-sky-400/[0.03] hover:bg-slate-50/80 dark:hover:bg-cyan-400/5 transition-colors"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => onToggleQuickTask(task.id)}
+                            aria-label={`Mark ${task.title} complete`}
+                            className="mt-0.5 w-4 h-4 rounded border border-slate-300 dark:border-sky-400/40 hover:border-sky-500 flex items-center justify-center shrink-0"
+                          >
+                            {task.completed && <Check className="w-3 h-3 text-sky-500" />}
+                          </button>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                {task.title}
+                              </p>
+                              <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-700 dark:text-sky-300 shrink-0">
+                                Quick Task
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-xs font-mono text-slate-500 dark:text-slate-400">
+                              {task.dueDateIso
+                                ? `Target ${formatDueDateDisplay(task.dueDateIso, task.hasDueTime)}`
+                                : 'Captured via Quick Capture'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pl-6 sm:pl-0 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPlanStudyBlock(
+                                buildStudyProposalFromQuickTask(task, calendarEvents)
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-sky-200 dark:border-sky-400/25 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/15 transition-colors whitespace-nowrap"
+                          >
+                            <CalendarClock className="w-3.5 h-3.5" />
+                            <span>Plan Block</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteQuickTask(task.id)}
+                            aria-label={`Delete ${task.title}`}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </>
@@ -636,14 +924,28 @@ export function OverviewView({
                               : `Due today · Stage ${progress.revisionStage}/3`}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onMarkGateTopicRevised(topic.id)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-600 hover:bg-amber-500 text-white transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Mark Revised</span>
-                        </button>
+                        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPlanStudyBlock(
+                                buildStudyProposalFromGateTopic(topic, calendarEvents)
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-sky-200 dark:border-sky-400/25 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/15 transition-colors whitespace-nowrap"
+                          >
+                            <CalendarClock className="w-3.5 h-3.5" />
+                            <span>Plan Block</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onMarkGateTopicRevised(topic.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-600 hover:bg-amber-500 text-white transition-colors whitespace-nowrap"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Mark Revised</span>
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -655,7 +957,7 @@ export function OverviewView({
 
         {/* Right 4 Columns: Focus Sprint Arc Dial + Unified Calendar/Radar Panel */}
         <div className="lg:col-span-4 space-y-6">
-          <FocusTimerCard soundEnabled={soundEnabled} onSprintComplete={onSprintComplete} />
+          <FocusTimerCard focus={focus} assignments={assignments} />
 
           <section className="hud-surface rounded-xl border border-slate-200/90 dark:border-cyan-400/20 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200/80 dark:border-cyan-400/15 flex items-center justify-between gap-2">

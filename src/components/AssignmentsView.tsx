@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   CalendarCheck2,
+  CalendarClock,
   CalendarPlus,
   Check,
   ChevronDown,
@@ -9,14 +10,17 @@ import {
   FileText,
   Search,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type {
   Assignment,
   AssignmentSummary,
   CalendarDraft,
+  CalendarEventItem,
   Course,
 } from '../types/workspace';
+import type { QuickAcademicTask, StudyBlockProposal } from '../types/focus';
 import {
   buildDraftFromAssignment,
   formatDueDateDisplay,
@@ -24,6 +28,10 @@ import {
   getAssignmentUrgency,
   isAssignmentDone,
 } from '../lib/dateUtils';
+import {
+  buildStudyProposalFromAssignment,
+  buildStudyProposalFromQuickTask,
+} from '../lib/studyPlanner';
 import { playSoftChime } from '../lib/notifications';
 
 type StatusFilter = 'pending' | 'overdue' | 'done' | 'all';
@@ -31,6 +39,8 @@ type StatusFilter = 'pending' | 'overdue' | 'done' | 'all';
 interface AssignmentsViewProps {
   courses: Course[];
   assignments: Assignment[];
+  calendarEvents: CalendarEventItem[];
+  quickTasks: QuickAcademicTask[];
   syncedSourceIds: Set<string>;
   summaries: Record<string, AssignmentSummary>;
   summarizingIds: Record<string, boolean>;
@@ -39,6 +49,9 @@ interface AssignmentsViewProps {
   soundEnabled: boolean;
   onSummarizeAssignment: (assignment: Assignment) => void;
   onRequestCalendarCreate: (draft: CalendarDraft) => void;
+  onPlanStudyBlock: (proposal: StudyBlockProposal) => void;
+  onToggleQuickTask: (id: string) => void;
+  onDeleteQuickTask: (id: string) => void;
   onRefresh: () => void;
 }
 
@@ -56,6 +69,8 @@ function loadStepChecks(): Record<string, boolean> {
 export function AssignmentsView({
   courses,
   assignments,
+  calendarEvents,
+  quickTasks,
   syncedSourceIds,
   summaries,
   summarizingIds,
@@ -64,6 +79,9 @@ export function AssignmentsView({
   soundEnabled,
   onSummarizeAssignment,
   onRequestCalendarCreate,
+  onPlanStudyBlock,
+  onToggleQuickTask,
+  onDeleteQuickTask,
   onRefresh,
 }: AssignmentsViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -318,7 +336,22 @@ export function AssignmentsView({
                       </div>
                     </button>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {!done && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPlanStudyBlock(
+                              buildStudyProposalFromAssignment(assignment, calendarEvents)
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-sky-200 dark:border-sky-400/25 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/15 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <CalendarClock className="w-3.5 h-3.5" />
+                          <span>Plan Block</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => {
@@ -509,6 +542,89 @@ export function AssignmentsView({
           </div>
         )}
       </section>
+
+      {/* Distinct Section for Quick Capture Academic Tasks (never mixed into verified Classroom records) */}
+      {quickTasks.length > 0 && (
+        <section className="rounded-xl border border-slate-200 dark:border-sky-400/20 bg-white dark:bg-[#0B1221] overflow-hidden">
+          <div className="px-5 sm:px-6 py-3.5 border-b border-slate-200/80 dark:border-sky-400/15 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                Quick Capture Study Tasks
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Personal academic tasks captured via Cmd/Ctrl + K (kept separate from synced Google Classroom coursework).
+              </p>
+            </div>
+            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+              {quickTasks.filter((t) => !t.completed).length} open
+            </span>
+          </div>
+
+          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            {quickTasks.map((task) => (
+              <div
+                key={task.id}
+                className="px-5 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleQuickTask(task.id)}
+                    aria-label={task.completed ? `Reopen ${task.title}` : `Complete ${task.title}`}
+                    className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                      task.completed
+                        ? 'bg-sky-600 border-sky-600 text-white'
+                        : 'border-slate-300 dark:border-slate-600 hover:border-sky-500'
+                    }`}
+                  >
+                    {task.completed && <Check className="w-3 h-3" />}
+                  </button>
+                  <div className="min-w-0">
+                    <p
+                      className={`text-sm font-medium truncate ${
+                        task.completed
+                          ? 'line-through text-slate-400 dark:text-slate-500'
+                          : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {task.title}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
+                      {task.dueDateIso
+                        ? `Due ${formatDueDateDisplay(task.dueDateIso, task.hasDueTime)}`
+                        : 'No deadline set'}
+                      {task.notes ? ` · ${task.notes}` : ''}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pl-7 sm:pl-0 shrink-0">
+                  {!task.completed && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPlanStudyBlock(buildStudyProposalFromQuickTask(task, calendarEvents))
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-sky-200 dark:border-sky-400/25 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/15 transition-colors whitespace-nowrap"
+                    >
+                      <CalendarClock className="w-3.5 h-3.5" />
+                      <span>Plan Block</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onDeleteQuickTask(task.id)}
+                    aria-label={`Delete ${task.title}`}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

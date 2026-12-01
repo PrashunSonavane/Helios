@@ -1,4 +1,5 @@
 import type { AlertLogItem, NotificationPrefs, Opportunity } from '../types/workspace';
+import { scopedStorageKey } from './demoMode';
 
 const PREFS_KEY = 'kairo_notification_prefs_v1';
 const FIRED_KEY = 'kairo_fired_alerts_v1';
@@ -45,7 +46,7 @@ export async function requestNotificationPermission(): Promise<
 
 export function loadNotificationPrefs(): NotificationPrefs {
   try {
-    const raw = localStorage.getItem(PREFS_KEY);
+    const raw = localStorage.getItem(scopedStorageKey(PREFS_KEY));
     if (!raw) return DEFAULT_NOTIFICATION_PREFS;
     const parsed = JSON.parse(raw);
     return {
@@ -66,7 +67,7 @@ export function loadNotificationPrefs(): NotificationPrefs {
 
 export function saveNotificationPrefs(prefs: NotificationPrefs): void {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    localStorage.setItem(scopedStorageKey(PREFS_KEY), JSON.stringify(prefs));
   } catch {
     // Ignore storage errors
   }
@@ -74,7 +75,7 @@ export function saveNotificationPrefs(prefs: NotificationPrefs): void {
 
 export function loadAlertLog(): AlertLogItem[] {
   try {
-    const raw = localStorage.getItem(LOG_KEY);
+    const raw = localStorage.getItem(scopedStorageKey(LOG_KEY));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -85,7 +86,7 @@ export function loadAlertLog(): AlertLogItem[] {
 
 export function saveAlertLog(items: AlertLogItem[]): void {
   try {
-    localStorage.setItem(LOG_KEY, JSON.stringify(items.slice(0, 40)));
+    localStorage.setItem(scopedStorageKey(LOG_KEY), JSON.stringify(items.slice(0, 40)));
   } catch {
     // Ignore storage errors
   }
@@ -93,7 +94,7 @@ export function saveAlertLog(items: AlertLogItem[]): void {
 
 export function hasAlertFired(key: string): boolean {
   try {
-    const raw = localStorage.getItem(FIRED_KEY);
+    const raw = localStorage.getItem(scopedStorageKey(FIRED_KEY));
     const list: string[] = raw ? JSON.parse(raw) : [];
     return list.includes(key);
   } catch {
@@ -103,11 +104,11 @@ export function hasAlertFired(key: string): boolean {
 
 export function markAlertFired(key: string): void {
   try {
-    const raw = localStorage.getItem(FIRED_KEY);
+    const raw = localStorage.getItem(scopedStorageKey(FIRED_KEY));
     const list: string[] = raw ? JSON.parse(raw) : [];
     if (!list.includes(key)) {
       const updated = [key, ...list].slice(0, 200);
-      localStorage.setItem(FIRED_KEY, JSON.stringify(updated));
+      localStorage.setItem(scopedStorageKey(FIRED_KEY), JSON.stringify(updated));
     }
   } catch {
     // Ignore storage errors

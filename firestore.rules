@@ -224,6 +224,736 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidHeliosPreferences(data, userId) {
+      return data.keys().hasAll(['userId', 'modules', 'defaultFocusWindowMinutes', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'modules', 'defaultFocusWindowMinutes', 'updatedAt'])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.modules is map
+        && data.modules.keys().size() <= 12
+        && data.modules.keys().hasOnly([
+          'academics',
+          'gate',
+          'focus',
+          'opportunities',
+          'fitness',
+          'finance',
+          'chess',
+          'reading',
+          'journal',
+          'goals'
+        ])
+        && data.defaultFocusWindowMinutes is number
+        && data.defaultFocusWindowMinutes >= 15
+        && data.defaultFocusWindowMinutes <= 240
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFocusSession(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'startedAtIso',
+          'completedAtIso',
+          'durationMinutes',
+          'targetKind',
+          'targetLabel',
+          'dateKey',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'startedAtIso',
+          'completedAtIso',
+          'durationMinutes',
+          'targetKind',
+          'targetId',
+          'targetLabel',
+          'dateKey',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == sessionId
+        && data.startedAtIso is string
+        && data.startedAtIso.size() <= 40
+        && data.completedAtIso is string
+        && data.completedAtIso.size() <= 40
+        && data.durationMinutes is number
+        && data.durationMinutes >= 1
+        && data.durationMinutes <= 240
+        && data.targetKind is string
+        && data.targetKind.size() <= 24
+        && data.targetKind in ['untethered', 'assignment', 'gate', 'custom']
+        && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128))
+        && data.targetLabel is string
+        && data.targetLabel.size() >= 1
+        && data.targetLabel.size() <= 180
+        && data.dateKey is string
+        && data.dateKey.size() <= 20
+        && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidQuickTask(data, userId, taskId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'title',
+          'courseName',
+          'hasDueTime',
+          'completed',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'title',
+          'courseName',
+          'dueDateIso',
+          'hasDueTime',
+          'notes',
+          'completed',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == taskId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.courseName is string
+        && data.courseName.size() <= 120
+        && (!('dueDateIso' in data) || (data.dueDateIso is string && data.dueDateIso.size() <= 40))
+        && data.hasDueTime is bool
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkout(data, userId, workoutId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'dateIso',
+          'title',
+          'primaryFormat',
+          'durationMinutes',
+          'exercises',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'dateIso',
+          'title',
+          'primaryFormat',
+          'durationMinutes',
+          'exercises',
+          'notes',
+          'templateId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == workoutId
+        && data.dateIso is string
+        && data.dateIso.size() <= 20
+        && data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && data.primaryFormat is string
+        && data.primaryFormat.size() <= 24
+        && data.primaryFormat in ['strength', 'cardio', 'bodyweight']
+        && data.durationMinutes is number
+        && data.durationMinutes >= 1
+        && data.durationMinutes <= 600
+        && data.exercises is list
+        && data.exercises.size() <= 25
+        && (data.exercises.size() == 0 || data.exercises[0] is map)
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('templateId' in data) || (data.templateId is string && data.templateId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkoutTemplate(data, userId, templateId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'name',
+          'primaryFormat',
+          'defaultDurationMinutes',
+          'exercises',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'name',
+          'primaryFormat',
+          'defaultDurationMinutes',
+          'exercises',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == templateId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.primaryFormat is string
+        && data.primaryFormat.size() <= 24
+        && data.primaryFormat in ['strength', 'cardio', 'bodyweight']
+        && data.defaultDurationMinutes is number
+        && data.defaultDurationMinutes >= 5
+        && data.defaultDurationMinutes <= 360
+        && data.exercises is list
+        && data.exercises.size() <= 25
+        && (data.exercises.size() == 0 || data.exercises[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBodyMeasurement(data, userId, entryId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'dateIso',
+          'weightKg',
+          'heightCm',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'dateIso',
+          'weightKg',
+          'heightCm',
+          'waistCm',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == entryId
+        && data.dateIso is string
+        && data.dateIso.size() <= 20
+        && data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.weightKg is number
+        && data.weightKg >= 15
+        && data.weightKg <= 400
+        && data.heightCm is number
+        && data.heightCm >= 80
+        && data.heightCm <= 260
+        && (!('waistCm' in data) || (data.waistCm is number && data.waistCm >= 30 && data.waistCm <= 250))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFinanceTransaction(data, userId, transactionId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'amount',
+          'type',
+          'category',
+          'dateIso',
+          'isRecurring',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'amount',
+          'type',
+          'category',
+          'dateIso',
+          'description',
+          'paymentMethod',
+          'merchant',
+          'tags',
+          'isRecurring',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == transactionId
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 100000000
+        && data.type is string
+        && data.type.size() <= 16
+        && data.type in ['expense', 'income']
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 40
+        && data.dateIso is string
+        && data.dateIso.size() <= 20
+        && data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && (!('paymentMethod' in data) || (
+          data.paymentMethod is string
+          && data.paymentMethod.size() <= 32
+          && data.paymentMethod in ['UPI', 'Cash', 'Card', 'Bank Transfer', 'Other']
+        ))
+        && (!('merchant' in data) || (data.merchant is string && data.merchant.size() <= 100))
+        && (!('tags' in data) || (
+          data.tags is list
+          && data.tags.size() <= 8
+          && (data.tags.size() == 0 || data.tags[0] is string)
+        ))
+        && data.isRecurring is bool
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFinanceBudgets(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'monthlyBudget',
+          'categoryBudgets',
+          'warningThresholdPct',
+          'currencySymbol',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'monthlyBudget',
+          'categoryBudgets',
+          'warningThresholdPct',
+          'currencySymbol',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.monthlyBudget is number
+        && data.monthlyBudget >= 0
+        && data.monthlyBudget <= 100000000
+        && data.categoryBudgets is map
+        && data.categoryBudgets.keys().size() <= 12
+        && data.categoryBudgets.keys().hasOnly([
+          'Food',
+          'Transportation',
+          'Education',
+          'Entertainment',
+          'Shopping',
+          'Subscriptions',
+          'Health',
+          'Bills',
+          'Travel',
+          'Other'
+        ])
+        && data.warningThresholdPct is number
+        && data.warningThresholdPct >= 50
+        && data.warningThresholdPct <= 100
+        && data.currencySymbol is string
+        && data.currencySymbol.size() <= 4
+        && data.currencySymbol in ['₹', '$', '€', '£']
+        && data.updatedAt == request.time;
+    }
+
+    function isValidGoal(data, userId, goalId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'title',
+          'domain',
+          'status',
+          'cadence',
+          'trackingMode',
+          'targetValue',
+          'currentValue',
+          'unit',
+          'milestones',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'title',
+          'domain',
+          'status',
+          'cadence',
+          'trackingMode',
+          'autoMetric',
+          'targetValue',
+          'currentValue',
+          'unit',
+          'targetDateIso',
+          'milestones',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == goalId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.domain is string
+        && data.domain.size() <= 24
+        && data.domain in [
+          'academics',
+          'gate',
+          'fitness',
+          'finance',
+          'focus',
+          'opportunities',
+          'chess',
+          'reading',
+          'personal'
+        ]
+        && data.status is string
+        && data.status.size() <= 20
+        && data.status in ['active', 'paused', 'completed', 'archived']
+        && data.cadence is string
+        && data.cadence.size() <= 20
+        && data.cadence in ['weekly', 'monthly', 'deadline', 'ongoing']
+        && data.trackingMode is string
+        && data.trackingMode.size() <= 20
+        && data.trackingMode in ['auto_linked', 'milestones', 'manual_count']
+        && (!('autoMetric' in data) || (
+          data.autoMetric is string
+          && data.autoMetric.size() <= 40
+          && data.autoMetric in [
+            'workouts_weekly',
+            'workouts_monthly',
+            'focus_sessions_weekly',
+            'focus_sessions_monthly',
+            'focus_minutes_weekly',
+            'gate_chapters_completed',
+            'gate_subtopics_completed',
+            'finance_monthly_spend_cap',
+            'academic_tasks_completed',
+            'registered_events_count',
+            'chess_games_played',
+            'chess_rapid_rating',
+            'books_completed',
+            'pages_read'
+          ]
+        ))
+        && data.targetValue is number
+        && data.targetValue >= 1
+        && data.targetValue <= 100000000
+        && data.currentValue is number
+        && data.currentValue >= 0
+        && data.currentValue <= 100000000
+        && data.unit is string
+        && data.unit.size() >= 1
+        && data.unit.size() <= 32
+        && (!('targetDateIso' in data) || (
+          data.targetDateIso is string
+          && data.targetDateIso.size() <= 20
+          && data.targetDateIso.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        ))
+        && data.milestones is list
+        && data.milestones.size() <= 20
+        && (data.milestones.size() == 0 || data.milestones[0] is map)
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidChessProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'username', 'ratings', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'username',
+          'avatarUrl',
+          'title',
+          'countryCode',
+          'profileUrl',
+          'lastSyncedAtIso',
+          'ratings',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.username is string
+        && data.username.size() >= 1
+        && data.username.size() <= 60
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 300))
+        && (!('title' in data) || (data.title is string && data.title.size() <= 16))
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8))
+        && (!('profileUrl' in data) || (data.profileUrl is string && data.profileUrl.size() <= 240))
+        && (!('lastSyncedAtIso' in data) || (data.lastSyncedAtIso is string && data.lastSyncedAtIso.size() <= 40))
+        && data.ratings is map
+        && data.ratings.keys().size() <= 4
+        && data.ratings.keys().hasOnly(['rapid', 'blitz', 'bullet', 'daily'])
+        && data.updatedAt == request.time;
+    }
+
+    function isValidChessGame(data, userId, gameId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'source',
+          'playedAtIso',
+          'dateIso',
+          'timeClass',
+          'rated',
+          'userColor',
+          'whitePlayer',
+          'blackPlayer',
+          'result',
+          'openingName',
+          'pgn',
+          'moveCount',
+          'gameCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'source',
+          'url',
+          'playedAtIso',
+          'dateIso',
+          'timeClass',
+          'timeControl',
+          'rated',
+          'userColor',
+          'whitePlayer',
+          'blackPlayer',
+          'whiteRating',
+          'blackRating',
+          'result',
+          'termination',
+          'eco',
+          'openingName',
+          'pgn',
+          'moveCount',
+          'gameCount',
+          'notes',
+          'analysisSummary',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == gameId
+        && data.source is string
+        && data.source.size() <= 20
+        && data.source in ['chess_com', 'pgn_import', 'quick_log']
+        && (!('url' in data) || (data.url is string && data.url.size() <= 300))
+        && data.playedAtIso is string
+        && data.playedAtIso.size() <= 40
+        && data.dateIso is string
+        && data.dateIso.size() <= 20
+        && data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.timeClass is string
+        && data.timeClass.size() <= 20
+        && data.timeClass in ['rapid', 'blitz', 'bullet', 'daily', 'classical', 'other']
+        && (!('timeControl' in data) || (data.timeControl is string && data.timeControl.size() <= 32))
+        && data.rated is bool
+        && data.userColor is string
+        && data.userColor.size() <= 10
+        && data.userColor in ['white', 'black']
+        && data.whitePlayer is string
+        && data.whitePlayer.size() >= 1
+        && data.whitePlayer.size() <= 64
+        && data.blackPlayer is string
+        && data.blackPlayer.size() >= 1
+        && data.blackPlayer.size() <= 64
+        && (!('whiteRating' in data) || (data.whiteRating is number && data.whiteRating >= 1 && data.whiteRating <= 4000))
+        && (!('blackRating' in data) || (data.blackRating is number && data.blackRating >= 1 && data.blackRating <= 4000))
+        && data.result is string
+        && data.result.size() <= 10
+        && data.result in ['win', 'loss', 'draw']
+        && (!('termination' in data) || (data.termination is string && data.termination.size() <= 80))
+        && (!('eco' in data) || (data.eco is string && data.eco.size() <= 10))
+        && data.openingName is string
+        && data.openingName.size() >= 1
+        && data.openingName.size() <= 100
+        && data.pgn is string
+        && data.pgn.size() <= 16000
+        && data.moveCount is number
+        && data.moveCount >= 0
+        && data.moveCount <= 500
+        && data.gameCount is number
+        && data.gameCount >= 1
+        && data.gameCount <= 100
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && (!('analysisSummary' in data) || data.analysisSummary is map)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBook(data, userId, bookId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'title',
+          'author',
+          'totalPages',
+          'currentPage',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'title',
+          'author',
+          'coverUrl',
+          'isbn',
+          'categories',
+          'totalPages',
+          'currentPage',
+          'status',
+          'startedDateIso',
+          'completedDateIso',
+          'rating',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == bookId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 180
+        && data.author is string
+        && data.author.size() >= 1
+        && data.author.size() <= 140
+        && (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 500))
+        && (!('isbn' in data) || (data.isbn is string && data.isbn.size() <= 32))
+        && (!('categories' in data) || (data.categories is list && data.categories.size() <= 6))
+        && data.totalPages is number
+        && data.totalPages >= 1
+        && data.totalPages <= 20000
+        && data.currentPage is number
+        && data.currentPage >= 0
+        && data.currentPage <= data.totalPages
+        && data.status is string
+        && data.status.size() <= 20
+        && data.status in ['want_to_read', 'reading', 'completed', 'paused', 'abandoned']
+        && (!('startedDateIso' in data) || (
+          data.startedDateIso is string
+          && data.startedDateIso.size() <= 20
+          && data.startedDateIso.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        ))
+        && (!('completedDateIso' in data) || (
+          data.completedDateIso is string
+          && data.completedDateIso.size() <= 20
+          && data.completedDateIso.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        ))
+        && (!('rating' in data) || (data.rating is number && data.rating >= 1 && data.rating <= 5))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 4000))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidJournalEntry(data, userId, entryId) {
+      return data.keys().hasAll([
+          'userId',
+          'id',
+          'dateIso',
+          'title',
+          'content',
+          'tags',
+          'wordCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'id',
+          'dateIso',
+          'title',
+          'content',
+          'mood',
+          'highlight',
+          'gratitude',
+          'challenge',
+          'tags',
+          'wordCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.userId == userId
+        && data.id is string
+        && data.id.size() <= 128
+        && data.id == entryId
+        && data.dateIso is string
+        && data.dateIso.size() <= 20
+        && data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.title is string
+        && data.title.size() <= 180
+        && data.content is string
+        && data.content.size() <= 20000
+        && (!('mood' in data) || (
+          data.mood is string
+          && data.mood.size() <= 20
+          && data.mood in ['calm', 'focused', 'energized', 'grateful', 'reflective', 'tired', 'stressed']
+        ))
+        && (!('highlight' in data) || (data.highlight is string && data.highlight.size() <= 600))
+        && (!('gratitude' in data) || (data.gratitude is string && data.gratitude.size() <= 600))
+        && (!('challenge' in data) || (data.challenge is string && data.challenge.size() <= 600))
+        && data.tags is list
+        && data.tags.size() <= 12
+        && data.wordCount is number
+        && data.wordCount >= 0
+        && data.wordCount <= 20000
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     // ---------- User-Isolated Collections ----------
     match /users/{userId}/cache/{cacheKey} {
       allow get: if isVerifiedOwner(userId) && isValidId(cacheKey);
@@ -332,24 +1062,330 @@ service cloud.firestore {
     }
 
     match /users/{userId}/profile/{docId} {
-      allow get: if isVerifiedOwner(userId) && docId == 'settings';
+      allow get: if isVerifiedOwner(userId) && docId in ['settings', 'helios', 'financeBudgets', 'chess'];
       allow list: if false;
-      allow create: if isVerifiedOwner(userId)
-        && docId == 'settings'
-        && isValidUserSettings(incoming(), userId);
+      allow create: if isVerifiedOwner(userId) && (
+        (docId == 'settings' && isValidUserSettings(incoming(), userId)) ||
+        (docId == 'helios' && isValidHeliosPreferences(incoming(), userId)) ||
+        (docId == 'financeBudgets' && isValidFinanceBudgets(incoming(), userId)) ||
+        (docId == 'chess' && isValidChessProfile(incoming(), userId))
+      );
       allow update: if isVerifiedOwner(userId)
-        && docId == 'settings'
-        && isValidUserSettings(incoming(), userId)
         && incoming().userId == existing().userId
+        && (
+          (docId == 'settings'
+            && isValidUserSettings(incoming(), userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'year',
+              'branch',
+              'university',
+              'city',
+              'interests',
+              'updatedAt'
+            ])) ||
+          (docId == 'helios'
+            && isValidHeliosPreferences(incoming(), userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'modules',
+              'defaultFocusWindowMinutes',
+              'updatedAt'
+            ])) ||
+          (docId == 'financeBudgets'
+            && isValidFinanceBudgets(incoming(), userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'monthlyBudget',
+              'categoryBudgets',
+              'warningThresholdPct',
+              'currencySymbol',
+              'updatedAt'
+            ])) ||
+          (docId == 'chess'
+            && isValidChessProfile(incoming(), userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'username',
+              'avatarUrl',
+              'title',
+              'countryCode',
+              'profileUrl',
+              'lastSyncedAtIso',
+              'ratings',
+              'updatedAt'
+            ]))
+        );
+      allow delete: if isVerifiedOwner(userId) && docId in ['settings', 'helios', 'financeBudgets', 'chess'];
+    }
+
+    match /users/{userId}/focusSessions/{sessionId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(sessionId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(sessionId)
+        && isValidFocusSession(incoming(), userId, sessionId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(sessionId)
+        && isValidFocusSession(incoming(), userId, sessionId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['targetLabel', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(sessionId);
+    }
+
+    match /users/{userId}/quickTasks/{taskId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(taskId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(taskId)
+        && isValidQuickTask(incoming(), userId, taskId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(taskId)
+        && isValidQuickTask(incoming(), userId, taskId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'year',
-          'branch',
-          'university',
-          'city',
-          'interests',
+          'title',
+          'courseName',
+          'dueDateIso',
+          'hasDueTime',
+          'notes',
+          'completed',
           'updatedAt'
         ]);
-      allow delete: if isVerifiedOwner(userId) && docId == 'settings';
+      allow delete: if isVerifiedOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/workouts/{workoutId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(workoutId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(workoutId)
+        && isValidWorkout(incoming(), userId, workoutId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(workoutId)
+        && isValidWorkout(incoming(), userId, workoutId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'dateIso',
+          'title',
+          'primaryFormat',
+          'durationMinutes',
+          'exercises',
+          'notes',
+          'templateId',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(workoutId);
+    }
+
+    match /users/{userId}/workoutTemplates/{templateId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(templateId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(templateId)
+        && isValidWorkoutTemplate(incoming(), userId, templateId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(templateId)
+        && isValidWorkoutTemplate(incoming(), userId, templateId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'primaryFormat',
+          'defaultDurationMinutes',
+          'exercises',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(templateId);
+    }
+
+    match /users/{userId}/bodyMeasurements/{entryId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(entryId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(entryId)
+        && isValidBodyMeasurement(incoming(), userId, entryId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(entryId)
+        && isValidBodyMeasurement(incoming(), userId, entryId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'dateIso',
+          'weightKg',
+          'heightCm',
+          'waistCm',
+          'notes',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(entryId);
+    }
+
+    match /users/{userId}/transactions/{transactionId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(transactionId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(transactionId)
+        && isValidFinanceTransaction(incoming(), userId, transactionId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(transactionId)
+        && isValidFinanceTransaction(incoming(), userId, transactionId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'amount',
+          'type',
+          'category',
+          'dateIso',
+          'description',
+          'paymentMethod',
+          'merchant',
+          'tags',
+          'isRecurring',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(transactionId);
+    }
+
+    match /users/{userId}/goals/{goalId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(goalId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(goalId)
+        && isValidGoal(incoming(), userId, goalId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(goalId)
+        && isValidGoal(incoming(), userId, goalId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'domain',
+          'status',
+          'cadence',
+          'trackingMode',
+          'autoMetric',
+          'targetValue',
+          'currentValue',
+          'unit',
+          'targetDateIso',
+          'milestones',
+          'notes',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(goalId);
+    }
+
+    match /users/{userId}/chessGames/{gameId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(gameId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(gameId)
+        && isValidChessGame(incoming(), userId, gameId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(gameId)
+        && isValidChessGame(incoming(), userId, gameId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'source',
+          'url',
+          'playedAtIso',
+          'dateIso',
+          'timeClass',
+          'timeControl',
+          'rated',
+          'userColor',
+          'whitePlayer',
+          'blackPlayer',
+          'whiteRating',
+          'blackRating',
+          'result',
+          'termination',
+          'eco',
+          'openingName',
+          'pgn',
+          'moveCount',
+          'gameCount',
+          'notes',
+          'analysisSummary',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(gameId);
+    }
+
+    match /users/{userId}/books/{bookId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(bookId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(bookId)
+        && isValidBook(incoming(), userId, bookId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(bookId)
+        && isValidBook(incoming(), userId, bookId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'author',
+          'coverUrl',
+          'isbn',
+          'categories',
+          'totalPages',
+          'currentPage',
+          'status',
+          'startedDateIso',
+          'completedDateIso',
+          'rating',
+          'notes',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(bookId);
+    }
+
+    match /users/{userId}/journal/{entryId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(entryId);
+      allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(entryId)
+        && isValidJournalEntry(incoming(), userId, entryId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(entryId)
+        && isValidJournalEntry(incoming(), userId, entryId)
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'dateIso',
+          'title',
+          'content',
+          'mood',
+          'highlight',
+          'gratitude',
+          'challenge',
+          'tags',
+          'wordCount',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(entryId);
     }
   }
 }

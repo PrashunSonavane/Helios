@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { Bell, BookOpen, Calendar, Compass, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
+import {
+  Bell,
+  BookOpen,
+  Compass,
+  Mail,
+  Moon,
+  Play,
+  ShieldCheck,
+  Sun,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { KairoCoreEmblem } from './KairoCoreEmblem';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -7,6 +16,7 @@ import { OfflineIndicator } from './OfflineIndicator';
 
 interface SignInViewProps {
   onSignIn: () => void;
+  onEnterDemo: () => void;
   isSigningIn: boolean;
   error: string | null;
   isDark: boolean;
@@ -17,6 +27,7 @@ const HERO_IMAGE_PATH = '/src/assets/images/kairo_hud_workspace_dark_17959499170
 
 export function SignInView({
   onSignIn,
+  onEnterDemo,
   isSigningIn,
   error,
   isDark,
@@ -103,7 +114,7 @@ export function SignInView({
               hackathons and internships with exact prerequisites.
             </p>
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-6">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 mb-4">
               <button
                 type="button"
                 onClick={onSignIn}
@@ -145,8 +156,23 @@ export function SignInView({
                 </div>
               </button>
 
+              <button
+                type="button"
+                onClick={onEnterDemo}
+                disabled={isSigningIn}
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-sky-500/40 dark:border-cyan-400/35 bg-sky-50 dark:bg-cyan-500/12 text-sky-700 dark:text-cyan-200 hover:bg-sky-100 dark:hover:bg-cyan-500/20 text-sm font-semibold transition-colors whitespace-nowrap disabled:opacity-50"
+              >
+                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span>Try Live Demo (No Sign-In Required)</span>
+              </button>
+
               <PWAInstallButton compact />
             </div>
+
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 max-w-lg">
+              Live Demo opens an isolated B.Tech student sandbox pre-loaded across all 10 Helios
+              modules — no Google login required and zero impact on real accounts.
+            </p>
 
             {error && (
               <div
