@@ -394,6 +394,10 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
+    const themeColor = isDark ? '#060B14' : '#F4F7FB';
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute('content', themeColor);
+    });
     try {
       localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
     } catch {
@@ -417,6 +421,26 @@ export default function App() {
   // Navigation & mobile drawer
   const [activeNav, setActiveNav] = useState<NavSection>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Handle installed PWA home-screen shortcut URLs (e.g. /?action=capture)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get('action');
+      const tab = params.get('tab');
+      if (tab === 'overview') {
+        setActiveNav('overview');
+      }
+      if (action === 'capture') {
+        setQuickCaptureOpen(true);
+      }
+      if (action || tab) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } catch {
+      // Ignore URL parsing errors
+    }
+  }, []);
 
   // Hydrate last workspace snapshot so cached data is visible immediately on reload
   const initialSnapshot = useMemo(() => readWorkspaceSnapshot(), []);
@@ -3631,7 +3655,7 @@ export default function App() {
         )}
 
         {/* Contextual Top Bar */}
-        <header className="sticky top-0 z-30 h-14 lg:h-16 border-b border-slate-200/80 dark:border-sky-400/14 bg-white/90 dark:bg-[#0B111E]/90 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-2 sm:gap-4 relative">
+        <header className="pwa-safe-top sticky top-0 z-30 min-h-14 lg:min-h-16 border-b border-slate-200/80 dark:border-sky-400/14 bg-white/90 dark:bg-[#0B111E]/90 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-2 sm:gap-4 relative">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -3663,6 +3687,10 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div className="lg:hidden">
+              <PWAInstallButton compact iconOnlyOnXs />
+            </div>
+
             <SyncStatusBadge
               uid={isDemoMode ? null : activeIdentity.uid}
               isDemoMode={isDemoMode}

@@ -39,6 +39,21 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (display-mode: standalone) {
+    body {
+      overscroll-behavior-y: none;
+    }
+  }
+}
+
+.pwa-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 /* Eye-friendly calibrated J.A.R.V.I.S. / Iron Man Command Deck canvas */

@@ -22,9 +22,35 @@ export default defineConfig(() => {
           theme_color: '#060B14',
           background_color: '#060B14',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
+          categories: ['productivity', 'education'],
+          prefer_related_applications: false,
+          shortcuts: [
+            {
+              name: 'Daily Overview',
+              short_name: 'Overview',
+              description: 'Open your daily focus briefing and deadlines',
+              url: '/?tab=overview',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Quick Capture',
+              short_name: 'Capture',
+              description: 'Log a task, workout, expense, or note quickly',
+              url: '/?action=capture',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Focus Timer',
+              short_name: 'Focus',
+              description: 'Start a deep-work Pomodoro focus session',
+              url: '/?tab=overview&action=focus',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -47,6 +73,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          clientsClaim: true,
+          skipWaiting: true,
+          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallbackDenylist: [/^\/api\//],
