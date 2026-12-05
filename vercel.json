@@ -3,11 +3,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/ai/*.ts": {
+    "api/index.ts": {
       "maxDuration": 60
-    },
-    "api/opportunities/*.ts": {
-      "maxDuration": 30
     }
   },
   "headers": [
@@ -33,6 +30,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index?__path=:path*"
+    },
     {
       "source": "/((?!api/|icons/|assets/|manifest\\.json|sw\\.js|registerSW\\.js|workbox-[^/]+\\.js|apple-touch-icon\\.png|icon\\.svg|favicon\\.ico).*)",
       "destination": "/index.html"
