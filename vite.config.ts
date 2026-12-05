@@ -12,73 +12,29 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
-        manifest: {
-          id: '/',
-          name: 'Helios — Personal Academic Command Deck',
-          short_name: 'Helios',
-          description:
-            'Track Google Classroom assignments, summarize Classroom emails, sync Google Calendar dates, and discover hackathons & internships with prerequisites.',
-          theme_color: '#060B14',
-          background_color: '#060B14',
-          display: 'standalone',
-          display_override: ['standalone', 'minimal-ui'],
-          orientation: 'portrait-primary',
-          start_url: '/',
-          scope: '/',
-          categories: ['productivity', 'education'],
-          prefer_related_applications: false,
-          shortcuts: [
-            {
-              name: 'Daily Overview',
-              short_name: 'Overview',
-              description: 'Open your daily focus briefing and deadlines',
-              url: '/?tab=overview',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
-            },
-            {
-              name: 'Quick Capture',
-              short_name: 'Capture',
-              description: 'Log a task, workout, expense, or note quickly',
-              url: '/?action=capture',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
-            },
-            {
-              name: 'Focus Timer',
-              short_name: 'Focus',
-              description: 'Start a deep-work Pomodoro focus session',
-              url: '/?tab=overview&action=focus',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
-            },
-          ],
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
+        manifest: false,
+        includeAssets: [
+          'icon.svg',
+          'apple-touch-icon.png',
+          'manifest.json',
+          'icons/icon-192.png',
+          'icons/icon-512.png',
+          'icons/icon-maskable-512.png',
+        ],
         workbox: {
           clientsClaim: true,
           skipWaiting: true,
           cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/icons\//,
+            /^\/manifest\.json$/,
+            /^\/sw\.js$/,
+            /^\/registerSW\.js$/,
+            /^\/apple-touch-icon\.png$/,
+          ],
           runtimeCaching: [
             {
               // Never cache Helios API responses or AI outputs in unencrypted HTTP SW caches

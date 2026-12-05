@@ -197,11 +197,12 @@ export class ErrorOverlay extends HTMLElement {}
     app.use(
       express.static(distPath, {
         setHeaders(res, filePath) {
-          if (filePath.endsWith('manifest.webmanifest')) {
+          if (filePath.endsWith('manifest.json') || filePath.endsWith('manifest.webmanifest')) {
             res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-            res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
           } else if (filePath.endsWith('sw.js') || filePath.endsWith('registerSW.js')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Service-Worker-Allowed', '/');
           }
         },
       })

@@ -1,0 +1,63 @@
+{
+  "id": "/",
+  "name": "Helios — Personal OS",
+  "short_name": "Helios",
+  "description": "Personal command deck for academics, GATE prep, focus sessions, workouts, personal finance, goals, chess, reading, and private journaling.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#050a14",
+  "theme_color": "#06b6d4",
+  "prefer_related_applications": false,
+  "categories": ["productivity", "education"],
+  "shortcuts": [
+    {
+      "name": "Daily Overview",
+      "short_name": "Overview",
+      "description": "Open your daily focus briefing and deadlines",
+      "url": "/?tab=overview",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Quick Capture",
+      "short_name": "Capture",
+      "description": "Log a task, workout, expense, or note quickly",
+      "url": "/?action=capture",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

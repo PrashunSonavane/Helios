@@ -394,7 +394,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
-    const themeColor = isDark ? '#060B14' : '#F4F7FB';
+    const themeColor = isDark ? '#06b6d4' : '#F4F7FB';
     document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
       meta.setAttribute('content', themeColor);
     });
